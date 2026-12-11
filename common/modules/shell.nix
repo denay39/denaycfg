@@ -253,7 +253,10 @@ in
       la = "ls -a";
       lla = "ls -la";
     } // nhAbbrs;
-    shellAliases.ls = "eza --icons --group-directories-first -1";
+    shellAliases = {
+      ls = "eza --icons --group-directories-first -1";
+      har = "agy --dangerously-skip-permissions";
+    };
 
     interactiveShellInit = lib.mkOrder 1492 ''
       if test -e "$HOME/.config/fish/user-config.fish"
