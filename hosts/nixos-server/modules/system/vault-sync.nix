@@ -35,7 +35,7 @@ in
     };
     maxFileSizeMb = lib.mkOption {
       type = lib.types.int;
-      default = 100;
+      default = 250;
       description = "Maximum synced file size in MiB.";
     };
     historyKeep = lib.mkOption {

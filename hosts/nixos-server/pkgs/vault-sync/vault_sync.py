@@ -24,13 +24,25 @@ from aiohttp import WSMsgType, web
 
 DEFAULT_STATE_DIR = "/var/lib/vault-sync"
 DEFAULT_PORT = 8484
-DEFAULT_MAX_FILE_MB = 100
+DEFAULT_MAX_FILE_MB = 250
 DEFAULT_HISTORY_KEEP = 10
 DEFAULT_SWEEP_SECONDS = 60
 CHUNK_SIZE = 65536
 ECHO_TTL_SECONDS = 5.0
 AUTH_TIMEOUT_SECONDS = 5.0
 LAST_SEEN_THROTTLE_MS = 60_000
+
+ALLOWED_CORS_ORIGINS = frozenset({
+    "app://obsidian.md",
+    "capacitor://localhost",
+    "http://localhost",
+    "https://localhost",
+})
+CORS_ALLOW_METHODS = "GET, PUT, POST, DELETE, OPTIONS"
+CORS_ALLOW_HEADERS = (
+    "Authorization, Content-Type, If-Match, X-Client-Id, X-Mtime-Ms"
+)
+CORS_EXPOSE_HEADERS = "ETag, X-Rev, X-Sha256, X-Mtime-Ms, X-Size, X-Ts-Ms"
 
 IGNORED_SEGMENTS = frozenset({
     ".git",
@@ -143,6 +155,41 @@ def hash_file(path):
         return hasher.hexdigest(), size, st.st_mtime_ns
     finally:
         os.close(fd)
+
+
+@web.middleware
+async def cors_middleware(request, handler):
+    origin = request.headers.get("Origin", "")
+    allowed = origin in ALLOWED_CORS_ORIGINS
+    if request.method == "OPTIONS" and allowed:
+        return web.Response(
+            status=204,
+            headers={
+                "Access-Control-Allow-Origin": origin,
+                "Access-Control-Allow-Methods": CORS_ALLOW_METHODS,
+                "Access-Control-Allow-Headers": CORS_ALLOW_HEADERS,
+                "Access-Control-Expose-Headers": CORS_EXPOSE_HEADERS,
+                "Access-Control-Max-Age": "86400",
+                "Vary": "Origin",
+            },
+        )
+    try:
+        response = await handler(request)
+    except web.HTTPException as exc:
+        if allowed:
+            exc.headers["Access-Control-Allow-Origin"] = origin
+            exc.headers["Access-Control-Expose-Headers"] = (
+                CORS_EXPOSE_HEADERS
+            )
+            exc.headers["Vary"] = "Origin"
+        raise
+    if allowed:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Expose-Headers"] = (
+            CORS_EXPOSE_HEADERS
+        )
+        response.headers["Vary"] = "Origin"
+    return response
 
 
 def prune_empty_parents(vault_root, start_dir):
@@ -1678,7 +1725,10 @@ class VaultSyncServer:
         )
 
     def build_app(self):
-        app = web.Application(client_max_size=self.max_file_bytes + 65536)
+        app = web.Application(
+            client_max_size=self.max_file_bytes + 65536,
+            middlewares=[cors_middleware],
+        )
         app.router.add_get("/", self.handle_index)
         app.router.add_get("/v1/health", self.handle_health)
         app.router.add_get("/v1/status", self.handle_status)

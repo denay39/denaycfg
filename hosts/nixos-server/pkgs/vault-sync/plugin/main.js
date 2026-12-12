@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
   liveSync: true,
   paused: false,
   debounceMs: 1500,
+  maxFileSizeMb: 0,
   excludedFolders: [],
   syncImages: true,
   syncAudio: true,
@@ -107,6 +108,10 @@ function defaultDeviceName() {
   if (Platform.isLinux) return "linux";
   if (Platform.isWin) return "windows";
   return Platform.isMobile ? "mobile" : "desktop";
+}
+
+function defaultMaxFileSizeMb() {
+  return Platform.isMobile ? 25 : 250;
 }
 
 function randomHex(byteCount) {
@@ -1189,6 +1194,27 @@ class VaultSyncSettingTab extends PluginSettingTab {
         })
       );
 
+    new Setting(containerEl)
+      .setName("Max file size (MB)")
+      .setDesc(
+        Platform.isMobile
+          ? "Files larger than this are skipped on mobile to stay within Android/iOS memory limits (default 25 MB)."
+          : "Files larger than this are skipped on this device (default 250 MB)."
+      )
+      .addText((text) =>
+        text
+          .setPlaceholder(String(defaultMaxFileSizeMb()))
+          .setValue(String(this.plugin.effectiveMaxFileSizeMb()))
+          .onChange(async (value) => {
+            const parsed = Number.parseInt(value, 10);
+            if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 500) {
+              this.plugin.settings.maxFileSizeMb = parsed;
+              this.plugin.skippedOversized.clear();
+              await this.plugin.saveSettings(false);
+            }
+          })
+      );
+
     const selectiveToggles = [
       [
         "Sync images",
@@ -1317,6 +1343,7 @@ class VaultSyncPlugin extends Plugin {
     this.state = await this.loadLocalState();
     this.activity = [];
     this.suppressMap = new Map();
+    this.skippedOversized = new Set();
     this.syncRunning = false;
     this.syncQueued = false;
     this.debounceTimer = null;
@@ -1613,6 +1640,28 @@ class VaultSyncPlugin extends Plugin {
 
   effectiveDeviceName() {
     return (this.settings.deviceName || "").trim() || defaultDeviceName();
+  }
+
+  effectiveMaxFileSizeMb() {
+    const val = Number(this.settings.maxFileSizeMb);
+    if (Number.isFinite(val) && val >= 1) {
+      return Platform.isMobile ? Math.min(val, 64) : Math.min(val, 500);
+    }
+    return defaultMaxFileSizeMb();
+  }
+
+  maxFileBytes() {
+    return this.effectiveMaxFileSizeMb() * 1024 * 1024;
+  }
+
+  noteOversizedSkip(relPath, sizeBytes, direction) {
+    const key = `${direction}:${relPath}`;
+    if (this.skippedOversized.has(key)) return;
+    this.skippedOversized.add(key);
+    this.logActivity(
+      "info",
+      `Skipped ${relPath} (${formatBytes(sizeBytes)} > ${this.effectiveMaxFileSizeMb()} MB limit)`
+    );
   }
 
   buildDebugInfo(remoteStatus) {
@@ -1945,11 +1994,55 @@ class VaultSyncPlugin extends Plugin {
   async apiRequest(pathAndQuery, options = {}) {
     const base = this.cleanServerUrl();
     if (!base) throw new Error("Server URL is empty");
+    const url = `${base}${pathAndQuery}`;
+    const method = options.method || "GET";
+    const headers = this.authHeaders(options.headers || {});
+    const body = options.body;
+    const isBinary = Boolean(options.binary);
+
+    if (Platform.isMobile && typeof globalThis.fetch === "function") {
+      try {
+        const resp = await globalThis.fetch(url, {
+          method,
+          headers,
+          body,
+        });
+        if (resp.status === 401) {
+          this.authFailed = true;
+          this.disconnectWebSocket();
+          throw new Error("Unauthorized (check device token)");
+        }
+        if (isBinary) {
+          const arrayBuffer = await resp.arrayBuffer();
+          return { status: resp.status, arrayBuffer, json: null, text: "" };
+        }
+        const text = await resp.text();
+        let json = null;
+        if (text) {
+          try {
+            json = JSON.parse(text);
+          } catch (_err) {
+            json = null;
+          }
+        }
+        return { status: resp.status, arrayBuffer: null, json, text };
+      } catch (err) {
+        if (err && err.message === "Unauthorized (check device token)") {
+          throw err;
+        }
+        const bodySize =
+          body && typeof body.byteLength === "number" ? body.byteLength : 0;
+        if (bodySize > 8 * 1024 * 1024) {
+          throw err;
+        }
+      }
+    }
+
     const res = await requestUrl({
-      url: `${base}${pathAndQuery}`,
-      method: options.method || "GET",
-      headers: this.authHeaders(options.headers || {}),
-      body: options.body,
+      url,
+      method,
+      headers,
+      body,
       throw: false,
     });
     if (res.status === 401) {
@@ -2007,7 +2100,7 @@ class VaultSyncPlugin extends Plugin {
 
   async fetchHistoryContent(relPath, historyId) {
     const q = `path=${encodeURIComponent(relPath)}&id=${encodeURIComponent(String(historyId))}`;
-    const res = await this.apiRequest(`/v1/history/content?${q}`);
+    const res = await this.apiRequest(`/v1/history/content?${q}`, { binary: true });
     if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
     return res.arrayBuffer;
   }
@@ -2327,7 +2420,9 @@ class VaultSyncPlugin extends Plugin {
   }
 
   async downloadRemoteFile(relPath) {
-    const res = await this.apiRequest(`/v1/file?path=${encodeURIComponent(relPath)}`);
+    const res = await this.apiRequest(`/v1/file?path=${encodeURIComponent(relPath)}`, {
+      binary: true,
+    });
     if (res.status === 404) return null;
     if (res.status !== 200) {
       throw new Error(`GET ${relPath} failed (HTTP ${res.status})`);
@@ -2339,6 +2434,7 @@ class VaultSyncPlugin extends Plugin {
     const adapter = this.app.vault.adapter;
     const hadPriorState = Object.keys(this.state.files).length > 0;
     const remoteLivePaths = new Set();
+    const maxBytes = this.maxFileBytes();
 
     this.pendingCount = changes.length;
     this.updateStatusUi();
@@ -2351,10 +2447,23 @@ class VaultSyncPlugin extends Plugin {
       }
       if (!item.deleted) {
         remoteLivePaths.add(relPath);
+        if (Number(item.size) > maxBytes) {
+          this.noteOversizedSkip(relPath, Number(item.size), "remote");
+          this.pendingCount = Math.max(0, this.pendingCount - 1);
+          continue;
+        }
       }
 
       const tracked = this.state.files[relPath];
       const existsLocal = await adapter.exists(relPath);
+      if (existsLocal) {
+        const localStat = await adapter.stat(relPath);
+        if (localStat && localStat.size > maxBytes) {
+          this.noteOversizedSkip(relPath, localStat.size, "local");
+          this.pendingCount = Math.max(0, this.pendingCount - 1);
+          continue;
+        }
+      }
 
       if (item.deleted) {
         if (!existsLocal) {
@@ -2485,6 +2594,11 @@ class VaultSyncPlugin extends Plugin {
         if (remoteLivePaths.has(trackedPath) || this.isIgnoredPath(trackedPath)) continue;
         const tracked = this.state.files[trackedPath];
         if (await adapter.exists(trackedPath)) {
+          const st = await adapter.stat(trackedPath);
+          if (st && st.size > maxBytes) {
+            this.noteOversizedSkip(trackedPath, st.size, "local");
+            continue;
+          }
           const localBytes = await adapter.readBinary(trackedPath);
           const localHash = await sha256Hex(localBytes);
           if (localHash === tracked.sha256) {
@@ -2510,10 +2624,15 @@ class VaultSyncPlugin extends Plugin {
     const adapter = this.app.vault.adapter;
     const localFiles = await this.walkLocalFiles();
     const conflictItems = [];
+    const maxBytes = this.maxFileBytes();
     let needsReconcile = false;
 
     const toUpload = [];
     for (const [relPath, info] of localFiles.entries()) {
+      if (info.size > maxBytes) {
+        this.noteOversizedSkip(relPath, info.size, "local");
+        continue;
+      }
       const tracked = this.state.files[relPath];
       if (tracked && tracked.mtime === info.mtime && tracked.size === info.size) {
         continue;
