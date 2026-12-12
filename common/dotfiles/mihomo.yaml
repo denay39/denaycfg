@@ -63,6 +63,7 @@ hosts:
   "qbt.kror.net": 100.64.0.1
   "prowlarr.kror.net": 100.64.0.1
   "vault.kror.net": 100.64.0.1
+  "sync.kror.net": 100.64.0.1
 
 sniffer:
   enable: true
