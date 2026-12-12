@@ -1034,7 +1034,8 @@ class VaultSyncServer:
             )
         html = (
             "<!doctype html><html><head><meta charset='utf-8'>"
-            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<meta name='viewport' "
+            "content='width=device-width,initial-scale=1'>"
             "<title>Vault Sync</title>"
             "<style>body{font-family:system-ui,sans-serif;max-width:40rem;"
             "margin:3rem auto;padding:0 1rem;background:#111;color:#e5e5e5}"
