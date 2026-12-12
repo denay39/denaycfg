@@ -22,7 +22,7 @@ Pass `--no-update-lock-file` to prevent implicit pin updates, or `path:/etc/nixo
 
 ## CI and automated updates (`.github/`, `renovate.json`)
 
-- `.github/workflows/ci.yml` (read-only permissions, pinned Action SHAs) evaluates all 3 host `toplevel.drvPath`s (`nix`, `nixos-server`, `ne`) and builds `checks.x86_64-linux.*` (`install`, `recover-mount`, `secureboot-setup`, `filen`, `mihomo-config`, `mihomo-template`, `vpn`, `yubikey-tool`, `tg-ws-proxy`, `waydroid-pinch`, `strata`, `openbot-asar`) on pushes to `main` and PRs.
+- `.github/workflows/ci.yml` (read-only permissions, pinned Action SHAs) evaluates all 3 host `toplevel.drvPath`s (`nix`, `nixos-server`, `ne`) and builds `checks.x86_64-linux.*` (`install`, `recover-mount`, `secureboot-setup`, `filen`, `mihomo-config`, `mihomo-template`, `vpn`, `yubikey-tool`, `tg-ws-proxy`, `waydroid-pinch`, `strata`, `openbot-asar`, `vault-sync`) on pushes to `main` and PRs.
 - `renovate.json` runs daily (`* 0-5 * * *`, `automerge = false`) for `nix` (`flake.lock`, including `google-sans-rounded` and `mignon-icon-theme`), grouped `cargo` crates (`mihomo-config`, `secureboot-setup`, 7-day cooldown), and grouped `github-actions` (pinned SHAs, 7-day cooldown).
 - `.github/workflows/update-pkgs.yml` + `.github/scripts/update-pkgs.py` run daily to open/update one PR (`chore/update-packages`, manual merge) for `filen`, `strata`, and coupled `openbot` (verifying `openbot-asar` builds with `disable-analytics.mjs` while keeping `seccomp.json` manual and posting any upstream diff in the PR body).
 

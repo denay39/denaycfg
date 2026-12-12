@@ -3,10 +3,8 @@
 let
   openbot = pkgs.callPackage ../../pkgs/openbot { };
   owner = config.users.users.ri;
-  vaultParent = "${owner.home}/vaults";
-  vault = "${vaultParent}/Obsidian";
+  vault = config.services.vaultSync.vaultDir or "${owner.home}/vaults/Obsidian";
   vaultView = "/run/openbot-vault";
-  vaultReady = "${vault}/.obsidian";
   vaultOpts = lib.concatStringsSep "," [
     "rw"
     "nodev"
@@ -26,36 +24,11 @@ let
   ];
 in
 {
-  environment.systemPackages = [ pkgs.obsidian-headless ];
-
-  systemd.tmpfiles.rules = [
-    "d ${vaultParent} 0700 ${owner.name} ${owner.group} -"
-    "d ${vault} 0700 ${owner.name} ${owner.group} -"
-  ];
-
-  systemd.services.obsidian-sync = {
-    description = "Continuous Obsidian vault sync";
-    wantedBy = [ "multi-user.target" ];
-    wants = [ "network-online.target" ];
-    after = [ "network-online.target" "mihomo.service" ];
-    onFailure = [ "notify-failure@%n.service" ];
-    unitConfig.ConditionPathIsDirectory = vaultReady;
-    environment.HOME = owner.home;
-    serviceConfig = {
-      User = owner.name;
-      WorkingDirectory = vault;
-      ExecStart = "${lib.getExe pkgs.obsidian-headless} sync --path ${vault} --continuous";
-      Restart = "always";
-      RestartSec = "10s";
-      UMask = "0077";
-    };
-  };
-
   systemd.services.openbot-vault-view = {
-    description = "Writable Obsidian vault view for OpenBot";
+    description = "Writable vault view for OpenBot";
     after = [ "systemd-tmpfiles-setup.service" ];
     partOf = [ "docker-openbot-server.service" ];
-    unitConfig.ConditionPathIsDirectory = vaultReady;
+    unitConfig.ConditionDirectoryNotEmpty = vault;
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -65,21 +38,21 @@ in
     };
   };
 
-  systemd.paths.obsidian-vault-ready = {
-    description = "Start Obsidian sync and OpenBot once vault is initialized";
+  systemd.paths.openbot-vault-ready = {
+    description = "Start OpenBot once vault directory is populated";
     wantedBy = [ "multi-user.target" ];
     pathConfig = {
-      PathExists = vaultReady;
-      Unit = "obsidian-vault-ready.service";
+      DirectoryNotEmpty = vault;
+      Unit = "openbot-vault-ready.service";
     };
   };
 
-  systemd.services.obsidian-vault-ready = {
-    description = "Trigger Obsidian sync and OpenBot startup";
+  systemd.services.openbot-vault-ready = {
+    description = "Trigger OpenBot startup once vault is populated";
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = "${pkgs.systemd}/bin/systemctl start --no-block obsidian-sync.service docker-openbot-server.service";
+      ExecStart = "${pkgs.systemd}/bin/systemctl start --no-block docker-openbot-server.service";
     };
   };
 
@@ -107,6 +80,6 @@ in
     bindsTo = [ "openbot-vault-view.service" ];
     after = [ "openbot-vault-view.service" "mihomo.service" ];
     onFailure = [ "notify-failure@%n.service" ];
-    unitConfig.ConditionPathIsDirectory = vaultReady;
+    unitConfig.ConditionDirectoryNotEmpty = vault;
   };
 }

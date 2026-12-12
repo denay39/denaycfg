@@ -1,0 +1,146 @@
+.status-bar-item.plugin-vault-sync {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  cursor: pointer;
+}
+
+.status-bar-item.plugin-vault-sync .vault-sync-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.status-bar-item.plugin-vault-sync svg.svg-icon {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.vault-sync-state-synced,
+.vault-sync-state-synced svg {
+  color: var(--color-green);
+}
+
+.vault-sync-state-syncing,
+.vault-sync-state-syncing svg {
+  color: var(--text-accent);
+}
+
+.vault-sync-state-syncing svg {
+  animation: vault-sync-spin 1.1s linear infinite;
+}
+
+.vault-sync-state-paused,
+.vault-sync-state-paused svg {
+  color: var(--text-muted);
+}
+
+.vault-sync-state-error,
+.vault-sync-state-error svg,
+.vault-sync-state-offline,
+.vault-sync-state-offline svg {
+  color: var(--text-error);
+}
+
+@keyframes vault-sync-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vault-sync-modal-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.vault-sync-modal-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.vault-sync-modal-meta {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.vault-sync-modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.vault-sync-activity-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 4px 0;
+}
+
+.vault-sync-activity-empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.vault-sync-activity-row {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: var(--font-ui-small);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.vault-sync-activity-row:last-child {
+  border-bottom: none;
+}
+
+.vault-sync-activity-kind {
+  font-family: var(--font-monospace);
+  text-align: center;
+  font-weight: 600;
+}
+
+.vault-sync-activity-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-sync-activity-time {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-family: var(--font-monospace);
+}
+
+.vault-sync-activity-row.is-error .vault-sync-activity-kind,
+.vault-sync-activity-row.is-conflict .vault-sync-activity-kind {
+  color: var(--text-error);
+}
+
+.vault-sync-activity-row.is-upload .vault-sync-activity-kind,
+.vault-sync-activity-row.is-download .vault-sync-activity-kind {
+  color: var(--text-accent);
+}
+
+.vault-sync-activity-row.is-merge .vault-sync-activity-kind {
+  color: var(--color-green);
+}

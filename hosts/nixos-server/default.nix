@@ -9,6 +9,7 @@
     ../../common/modules/nixos-networking.nix
     ../../common/modules/nixos-mihomo.nix
     ./modules/system/services.nix
+    ./modules/system/vault-sync.nix
     ./modules/system/openbot.nix
     ./modules/system/ingress.nix
     ./modules/system/media.nix
@@ -20,7 +21,6 @@
     pkg:
     builtins.elem (lib.getName pkg) [
       "antigravity-cli"
-      "obsidian-headless"
     ];
   networking.useDHCP = false;
   networking.firewall.enable = true;

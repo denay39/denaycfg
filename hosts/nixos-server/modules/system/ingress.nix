@@ -9,6 +9,7 @@ let
   qbtHost = "qbt.${domain}";
   prowlarrHost = "prowlarr.${domain}";
   vaultHost = "vault.${domain}";
+  syncHost = "sync.${domain}";
   tailnetDomain = "ts.${domain}";
 
   pocketIdPort = 1411;
@@ -18,6 +19,7 @@ let
   qbtPort = config.services.qbittorrent.webuiPort;
   prowlarrPort = config.services.prowlarr.settings.server.port;
   vaultPort = config.services.vaultwarden.config.ROCKET_PORT;
+  syncPort = config.services.vaultSync.port;
   oauth2ProxyPort = 4180;
 
   oidcDir = "/var/lib/oidc";
@@ -344,6 +346,7 @@ in
     qbtHost
     prowlarrHost
     vaultHost
+    syncHost
   ];
 
   networking.firewall = {
@@ -508,6 +511,15 @@ in
             ];
             service = "vaultwarden";
           };
+          vault-sync = {
+            rule = "Host(`${syncHost}`)";
+            entryPoints = [ "websecure" ];
+            middlewares = [
+              "private-only"
+              "security-headers"
+            ];
+            service = "vault-sync";
+          };
         };
         services = {
           pocket-id.loadBalancer.servers = [
@@ -533,6 +545,9 @@ in
           ];
           vaultwarden.loadBalancer.servers = [
             { url = "http://127.0.0.1:${toString vaultPort}"; }
+          ];
+          vault-sync.loadBalancer.servers = [
+            { url = "http://127.0.0.1:${toString syncPort}"; }
           ];
         };
       };
@@ -589,6 +604,11 @@ in
           }
           {
             name = vaultHost;
+            type = "A";
+            value = "100.64.0.1";
+          }
+          {
+            name = syncHost;
             type = "A";
             value = "100.64.0.1";
           }

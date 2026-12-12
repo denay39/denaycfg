@@ -104,6 +104,7 @@
         waydroid-pinch = self.nixosConfigurations.nix.pkgs.waydroid-pinch;
         strata = self.nixosConfigurations.nix.pkgs.strata;
         openbot-asar = (pkgs.callPackage ./hosts/nixos-server/pkgs/openbot { }).asar;
+        vault-sync = pkgs.callPackage ./hosts/nixos-server/pkgs/vault-sync { };
       };
 
       nixosConfigurations.nixos-server = nixpkgs.lib.nixosSystem {

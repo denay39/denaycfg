@@ -9,7 +9,7 @@
     set -l failed (systemctl list-units --failed --no-legend --plain 2>/dev/null | string collect)
     set -l disk (df -h / | awk 'NR==2 {printf "%s used (%s free)", $5, $4}')
     set -l svcs ""
-    for svc in mihomo obsidian-sync docker-openbot-server
+    for svc in mihomo vault-sync docker-openbot-server
       set -l state (systemctl is-active $svc 2>/dev/null; or true)
       set svcs "$svcs $svc=$state"
     end
