@@ -42,6 +42,7 @@ IGNORED_SEGMENTS = frozenset({
 IGNORED_EXACT = frozenset({
     ".obsidian/workspace.json",
     ".obsidian/workspace-mobile.json",
+    ".obsidian/sync.json",
     ".obsidian/plugins/vault-sync",
     ".obsidian/cache",
     ".obsidian/indexeddb",
@@ -238,6 +239,75 @@ class StateDB:
             "SELECT COUNT(*) AS cnt FROM files WHERE deleted = 0"
         ).fetchone()
         return int(row["cnt"])
+
+    def live_bytes(self):
+        row = self.conn.execute(
+            "SELECT COALESCE(SUM(size), 0) AS total "
+            "FROM files WHERE deleted = 0"
+        ).fetchone()
+        return int(row["total"])
+
+    def history_bytes(self):
+        total = 0
+        try:
+            with os.scandir(self.history_dir) as entries:
+                for entry in entries:
+                    if entry.is_file(follow_symlinks=False):
+                        total += entry.stat(follow_symlinks=False).st_size
+        except OSError:
+            pass
+        return total
+
+    def list_deleted(self, limit=500):
+        rows = self.conn.execute(
+            "SELECT f.path, f.rev, f.updated_ms, "
+            "(SELECT h.id FROM history h WHERE h.path = f.path "
+            "ORDER BY h.id DESC LIMIT 1) AS history_id, "
+            "(SELECT h.size FROM history h WHERE h.path = f.path "
+            "ORDER BY h.id DESC LIMIT 1) AS size, "
+            "(SELECT h.device FROM history h WHERE h.path = f.path "
+            "ORDER BY h.id DESC LIMIT 1) AS device "
+            "FROM files f WHERE f.deleted = 1 "
+            "ORDER BY f.updated_ms DESC LIMIT ?",
+            (int(limit),),
+        ).fetchall()
+        return [
+            {
+                "path": row["path"],
+                "rev": int(row["rev"]),
+                "deleted_ms": int(row["updated_ms"]),
+                "history_id": (
+                    int(row["history_id"])
+                    if row["history_id"] is not None
+                    else None
+                ),
+                "size": int(row["size"]) if row["size"] is not None else 0,
+                "device": row["device"] or "",
+            }
+            for row in rows
+        ]
+
+    def list_history_prefix(self, prefix, limit=200):
+        rows = self.conn.execute(
+            "SELECT id, path, rev, sha256, size, blob_name, device, ts_ms "
+            "FROM history WHERE path LIKE ? ESCAPE '\\' "
+            "ORDER BY id DESC LIMIT ?",
+            (
+                prefix.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+                + "%",
+                int(limit),
+            ),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_latest_history_entry(self, rel_path):
+        row = self.conn.execute(
+            "SELECT * FROM history WHERE path = ? ORDER BY id DESC LIMIT 1",
+            (rel_path,),
+        ).fetchone()
+        return dict(row) if row else None
 
     def get_file(self, rel_path):
         row = self.conn.execute(
@@ -1053,12 +1123,23 @@ class VaultSyncServer:
 
     async def handle_status(self, request):
         device = self._require_auth(request)
+        try:
+            vfs = os.statvfs(self.vault_root)
+            disk_total = int(vfs.f_blocks * vfs.f_frsize)
+            disk_free = int(vfs.f_bavail * vfs.f_frsize)
+        except OSError:
+            disk_total = 0
+            disk_free = 0
         return web.json_response({
             "ok": True,
             "device": device,
             "vault_name": self.vault_root.name,
             "head_seq": self.db.head_seq(),
             "file_count": self.db.live_count(),
+            "vault_bytes": self.db.live_bytes(),
+            "history_bytes": self.db.history_bytes(),
+            "disk_total_bytes": disk_total,
+            "disk_free_bytes": disk_free,
         })
 
     async def handle_changes(self, request):
@@ -1323,11 +1404,187 @@ class VaultSyncServer:
             "updated": len(events),
         })
 
+    async def handle_deleted(self, request):
+        self._require_auth(request)
+        items = self.db.list_deleted()
+        return web.json_response({"deleted": items})
+
     async def handle_history(self, request):
         self._require_auth(request)
+        raw_prefix = request.query.get("prefix", "")
+        if raw_prefix:
+            clean = raw_prefix.rstrip("/")
+            try:
+                norm = normalize_rel_path(clean)
+            except ValueError as exc:
+                raise web.HTTPBadRequest(
+                    text=json.dumps({"error": str(exc)}),
+                    content_type="application/json",
+                )
+            items = self.db.list_history_prefix(f"{norm}/")
+            return web.json_response({"prefix": f"{norm}/", "history": items})
         rel_path, _ = self._parse_path_param(request)
         items = self.db.list_history(rel_path)
         return web.json_response({"path": rel_path, "history": items})
+
+    async def handle_history_content(self, request):
+        self._require_auth(request)
+        rel_path, _ = self._parse_path_param(request)
+        raw_id = request.query.get("id", "")
+        try:
+            history_id = int(raw_id)
+        except ValueError:
+            raise web.HTTPBadRequest(
+                text=json.dumps({"error": "invalid history id"}),
+                content_type="application/json",
+            )
+        entry = self.db.get_history_entry(rel_path, history_id)
+        if entry is None:
+            raise web.HTTPNotFound(
+                text=json.dumps({"error": "snapshot not found"}),
+                content_type="application/json",
+            )
+        blob = self.db.history_dir / entry["blob_name"]
+        if not blob.is_file():
+            raise web.HTTPNotFound(
+                text=json.dumps({"error": "snapshot blob missing"}),
+                content_type="application/json",
+            )
+        response = web.StreamResponse(
+            status=200,
+            headers={
+                "Content-Type": "application/octet-stream",
+                "X-Rev": str(entry["rev"]),
+                "X-Sha256": entry["sha256"],
+                "X-Ts-Ms": str(entry["ts_ms"]),
+                "Cache-Control": "no-store",
+            },
+        )
+        await response.prepare(request)
+        try:
+            with gzip.open(blob, "rb") as fh:
+                while True:
+                    chunk = fh.read(CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    await response.write(chunk)
+            await response.write_eof()
+        except ConnectionResetError:
+            pass
+        return response
+
+    def _restore_entry_locked(self, rel_path, disk_path, entry, device):
+        blob = self.db.history_dir / entry["blob_name"]
+        if not blob.is_file():
+            raise FileNotFoundError("snapshot blob missing")
+        self._reconcile_path_locked(rel_path)
+        if disk_path.is_dir():
+            raise IsADirectoryError("target is a directory")
+        cur = self.db.get_file(rel_path)
+        if cur is not None and not cur["deleted"] and disk_path.is_file():
+            self.db.snapshot_file(
+                rel_path,
+                int(cur["rev"]),
+                cur["sha256"],
+                int(cur["size"]),
+                disk_path,
+                device,
+            )
+        disk_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = disk_path.parent / f".vault-sync-tmp-{secrets.token_hex(8)}"
+        hasher = hashlib.sha256()
+        total_size = 0
+        try:
+            with gzip.open(blob, "rb") as src, open(tmp, "wb") as dst:
+                while True:
+                    chunk = src.read(CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    hasher.update(chunk)
+                    total_size += len(chunk)
+                    dst.write(chunk)
+                dst.flush()
+                os.fsync(dst.fileno())
+            new_sha = hasher.hexdigest()
+            self._mark_echo(rel_path, new_sha)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, disk_path)
+            self.watcher.add_tree(disk_path.parent)
+            st = disk_path.stat()
+            return self.db.record_upsert(
+                rel_path, new_sha, total_size, st.st_mtime_ns, device
+            )
+        finally:
+            if tmp.exists():
+                tmp.unlink(missing_ok=True)
+
+    async def handle_restore(self, request):
+        device = self._require_auth(request)
+        client_id = request.headers.get("X-Client-Id", "").strip()[:64]
+        try:
+            payload = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(
+                text=json.dumps({"error": "invalid json body"}),
+                content_type="application/json",
+            )
+        raw_items = payload.get("items")
+        if raw_items is None:
+            raw_items = [payload]
+        if not isinstance(raw_items, list) or not raw_items:
+            raise web.HTTPBadRequest(
+                text=json.dumps({"error": "items list required"}),
+                content_type="application/json",
+            )
+
+        restored = []
+        failed = []
+        events = []
+        async with self.lock:
+            for item in raw_items:
+                if not isinstance(item, dict):
+                    failed.append({"path": "", "error": "invalid item"})
+                    continue
+                raw_path = str(item.get("path", ""))
+                try:
+                    rel_path = normalize_rel_path(raw_path)
+                    if is_ignored_path(rel_path):
+                        raise ValueError("path is excluded from sync")
+                    disk_path = safe_disk_path(self.vault_root, rel_path)
+                except ValueError as exc:
+                    failed.append({"path": raw_path, "error": str(exc)})
+                    continue
+
+                raw_id = item.get("id")
+                if raw_id is not None:
+                    try:
+                        entry = self.db.get_history_entry(
+                            rel_path, int(raw_id)
+                        )
+                    except (TypeError, ValueError):
+                        entry = None
+                else:
+                    entry = self.db.get_latest_history_entry(rel_path)
+
+                if entry is None:
+                    failed.append({
+                        "path": rel_path,
+                        "error": "snapshot not found",
+                    })
+                    continue
+
+                try:
+                    event = self._restore_entry_locked(
+                        rel_path, disk_path, entry, device
+                    )
+                    restored.append(event)
+                    events.append(event)
+                except Exception as exc:
+                    failed.append({"path": rel_path, "error": str(exc)})
+
+        for event in events:
+            await self.broadcast_change(event, client_id=client_id)
+        return web.json_response({"restored": restored, "failed": failed})
 
     async def handle_ws(self, request):
         ws = web.WebSocketResponse(heartbeat=25.0, max_msg_size=65536)
@@ -1430,7 +1687,10 @@ class VaultSyncServer:
         app.router.add_put("/v1/file", self.handle_put_file)
         app.router.add_delete("/v1/file", self.handle_delete_file)
         app.router.add_post("/v1/rescan", self.handle_rescan)
+        app.router.add_get("/v1/deleted", self.handle_deleted)
         app.router.add_get("/v1/history", self.handle_history)
+        app.router.add_get("/v1/history/content", self.handle_history_content)
+        app.router.add_post("/v1/restore", self.handle_restore)
         app.router.add_get("/v1/events", self.handle_ws)
         app.router.add_get("/plugin/{name}", self.handle_plugin_file)
         app.on_startup.append(self._on_startup)

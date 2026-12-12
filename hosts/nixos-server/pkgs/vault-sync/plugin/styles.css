@@ -53,6 +53,23 @@
   }
 }
 
+.vault-sync-storage-bar {
+  width: 180px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+  position: relative;
+}
+
+.vault-sync-storage-fill {
+  height: 100%;
+  min-width: 6px;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+  transition: width 0.2s ease;
+}
+
 .vault-sync-modal-summary {
   display: flex;
   align-items: center;
@@ -84,8 +101,14 @@
   flex-wrap: wrap;
 }
 
-.vault-sync-activity-list {
-  max-height: 320px;
+.vault-sync-search-input {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.vault-sync-activity-list,
+.vault-sync-list-box {
+  max-height: 340px;
   overflow-y: auto;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s);
@@ -109,7 +132,8 @@
   border-bottom: 1px solid var(--background-modifier-border);
 }
 
-.vault-sync-activity-row:last-child {
+.vault-sync-activity-row:last-child,
+.vault-sync-item-row:last-child {
   border-bottom: none;
 }
 
@@ -143,4 +167,69 @@
 
 .vault-sync-activity-row.is-merge .vault-sync-activity-kind {
   color: var(--color-green);
+}
+
+.vault-sync-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.vault-sync-item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vault-sync-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.vault-sync-item-title {
+  font-size: var(--font-ui-small);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-sync-item-sub {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.vault-sync-item-buttons {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vault-sync-preview-box {
+  margin-top: 12px;
+  padding: 10px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.vault-sync-add-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.vault-sync-add-row input {
+  flex: 1;
 }

@@ -9,6 +9,7 @@ const {
   PluginSettingTab,
   Setting,
   TFile,
+  TFolder,
   normalizePath,
   requestUrl,
   setIcon,
@@ -18,17 +19,55 @@ const DEFAULT_SETTINGS = {
   serverUrl: "https://sync.kror.net",
   token: "",
   deviceName: "",
-  syncConfigDir: true,
+  conflictResolution: "merge",
   liveSync: true,
   paused: false,
   debounceMs: 1500,
-  ignorePaths: "",
+  excludedFolders: [],
+  syncImages: true,
+  syncAudio: true,
+  syncVideos: true,
+  syncPdfs: true,
+  syncOtherTypes: true,
+  syncMainSettings: true,
+  syncAppearance: true,
+  syncThemesSnippets: true,
+  syncHotkeys: true,
+  syncCorePluginList: true,
+  syncCorePluginSettings: true,
+  syncCommunityPluginList: true,
+  syncInstalledPlugins: true,
 };
+
+const CORE_NOTE_EXTENSIONS = new Set(["md", "canvas", "base"]);
+const IMAGE_EXTENSIONS = new Set([
+  "bmp",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "svg",
+  "webp",
+  "avif",
+]);
+const AUDIO_EXTENSIONS = new Set([
+  "mp3",
+  "wav",
+  "m4a",
+  "3gp",
+  "flac",
+  "ogg",
+  "oga",
+  "opus",
+]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "ogv", "mov", "mkv"]);
+const PDF_EXTENSIONS = new Set(["pdf"]);
 
 const TEXT_EXTENSIONS = new Set([
   "md",
   "txt",
   "canvas",
+  "base",
   "json",
   "css",
   "js",
@@ -181,10 +220,16 @@ async function sha256Hex(arrayBuffer) {
   return sha256Fallback(arrayBuffer);
 }
 
+function fileExtension(relPath) {
+  const slash = relPath.lastIndexOf("/");
+  const base = slash >= 0 ? relPath.slice(slash + 1) : relPath;
+  const idx = base.lastIndexOf(".");
+  if (idx <= 0) return "";
+  return base.slice(idx + 1).toLowerCase();
+}
+
 function isTextPath(relPath) {
-  const idx = relPath.lastIndexOf(".");
-  if (idx <= 0) return false;
-  return TEXT_EXTENSIONS.has(relPath.slice(idx + 1).toLowerCase());
+  return TEXT_EXTENSIONS.has(fileExtension(relPath));
 }
 
 function decodeUtf8Strict(arrayBuffer) {
@@ -199,6 +244,31 @@ function decodeUtf8Strict(arrayBuffer) {
 function encodeUtf8(text) {
   const bytes = new TextEncoder().encode(text);
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+function formatBytes(numBytes) {
+  const n = Number(numBytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatDateTime(ts) {
+  if (!ts) return "never";
+  const d = new Date(ts);
+  const pad = (n) => String(n).padStart(2, "0");
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  );
+}
+
+function formatTimeShort(ts) {
+  if (!ts) return "never";
+  const d = new Date(ts);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 function computeEditHunks(baseLines, targetLines) {
@@ -334,18 +404,481 @@ function formatConflictPath(relPath, deviceName) {
   return `${dir}${base} (conflict ${safeDev} ${stamp})`;
 }
 
-function formatTimeShort(ts) {
-  if (!ts) return "never";
-  const d = new Date(ts);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
 function renderStatusIcon(container, iconName) {
   container.empty();
   setIcon(container, iconName);
   if (container.childElementCount === 0 && FALLBACK_SVGS[iconName]) {
     container.innerHTML = FALLBACK_SVGS[iconName];
+  }
+}
+
+class ConnectionModal extends Modal {
+  constructor(app, plugin, onSaved) {
+    super(app);
+    this.plugin = plugin;
+    this.onSaved = onSaved;
+  }
+
+  onOpen() {
+    this.titleEl.setText("Remote vault connection");
+    const { contentEl } = this;
+    contentEl.empty();
+
+    let draftUrl = this.plugin.settings.serverUrl || "https://sync.kror.net";
+    let draftToken = this.plugin.settings.token || "";
+    let draftLive = this.plugin.settings.liveSync;
+    let draftDebounce = this.plugin.settings.debounceMs;
+
+    new Setting(contentEl)
+      .setName("Server URL")
+      .setDesc("Base URL of your vault-sync server (for example https://sync.kror.net).")
+      .addText((text) =>
+        text
+          .setPlaceholder("https://sync.kror.net")
+          .setValue(draftUrl)
+          .onChange((val) => {
+            draftUrl = val.trim();
+          })
+      );
+
+    let tokenInput = null;
+    new Setting(contentEl)
+      .setName("Device token")
+      .setDesc("Generated on the server with: vault-sync token create <device>")
+      .addText((text) => {
+        tokenInput = text.inputEl;
+        tokenInput.type = "password";
+        text
+          .setPlaceholder("vs_...")
+          .setValue(draftToken)
+          .onChange((val) => {
+            draftToken = val.trim();
+          });
+      })
+      .addExtraButton((btn) =>
+        btn
+          .setIcon("eye")
+          .setTooltip("Show or hide token")
+          .onClick(() => {
+            if (!tokenInput) return;
+            tokenInput.type = tokenInput.type === "password" ? "text" : "password";
+          })
+      );
+
+    new Setting(contentEl)
+      .setName("Real-time WebSocket sync")
+      .setDesc("Receive edits from other devices and server consumers immediately.")
+      .addToggle((toggle) =>
+        toggle.setValue(draftLive).onChange((val) => {
+          draftLive = val;
+        })
+      );
+
+    new Setting(contentEl)
+      .setName("Local edit debounce (ms)")
+      .setDesc("Wait before uploading edits while typing (300-30000 ms).")
+      .addText((text) =>
+        text
+          .setPlaceholder("1500")
+          .setValue(String(draftDebounce))
+          .onChange((val) => {
+            const parsed = Number.parseInt(val, 10);
+            if (!Number.isNaN(parsed) && parsed >= 300 && parsed <= 30000) {
+              draftDebounce = parsed;
+            }
+          })
+      );
+
+    const actions = contentEl.createDiv({ cls: "vault-sync-modal-actions" });
+
+    const testBtn = actions.createEl("button", { text: "Test connection" });
+    testBtn.addEventListener("click", async () => {
+      testBtn.disabled = true;
+      try {
+        const res = await this.plugin.testConnectionWith(draftUrl, draftToken);
+        new Notice(
+          `Connected to "${res.vault_name}" as "${res.device}" (${res.file_count} files).`
+        );
+      } catch (err) {
+        new Notice(`Connection failed: ${err.message || err}`);
+      } finally {
+        testBtn.disabled = false;
+      }
+    });
+
+    const saveBtn = actions.createEl("button", { text: "Save & connect", cls: "mod-cta" });
+    saveBtn.addEventListener("click", async () => {
+      this.plugin.settings.serverUrl = draftUrl;
+      this.plugin.settings.token = draftToken;
+      this.plugin.settings.liveSync = draftLive;
+      this.plugin.settings.debounceMs = draftDebounce;
+      await this.plugin.saveSettings(true);
+      this.close();
+      if (this.onSaved) this.onSaved();
+    });
+  }
+}
+
+class ExcludedFoldersModal extends Modal {
+  constructor(app, plugin, onChanged) {
+    super(app);
+    this.plugin = plugin;
+    this.onChanged = onChanged;
+  }
+
+  onOpen() {
+    this.titleEl.setText("Excluded folders");
+    this.render();
+  }
+
+  allVaultFolders() {
+    const folders = [];
+    for (const item of this.app.vault.getAllLoadedFiles()) {
+      if (item instanceof TFolder && item.path && item.path !== "/") {
+        folders.push(this.plugin.normalizeSyncPath(item.path));
+      }
+    }
+    folders.sort();
+    return folders;
+  }
+
+  render() {
+    const { contentEl } = this;
+    contentEl.empty();
+
+    const addRow = contentEl.createDiv({ cls: "vault-sync-add-row" });
+    const input = addRow.createEl("input", {
+      type: "text",
+      placeholder: "Folder path (e.g. Private/Scratch)",
+    });
+    const datalistId = "vault-sync-folder-suggestions";
+    input.setAttribute("list", datalistId);
+    const datalist = contentEl.createEl("datalist", { attr: { id: datalistId } });
+    for (const folder of this.allVaultFolders()) {
+      datalist.createEl("option", { attr: { value: folder } });
+    }
+
+    const addBtn = addRow.createEl("button", { text: "Add", cls: "mod-cta" });
+    const addCurrent = async () => {
+      const cleaned = this.plugin.normalizeSyncPath(input.value.trim().replace(/^\/+|\/+$/g, ""));
+      if (!cleaned) return;
+      const list = new Set(this.plugin.settings.excludedFolders || []);
+      list.add(cleaned);
+      this.plugin.settings.excludedFolders = Array.from(list).sort();
+      await this.plugin.saveSettings(false);
+      input.value = "";
+      this.render();
+      if (this.onChanged) this.onChanged();
+    };
+    addBtn.addEventListener("click", addCurrent);
+    input.addEventListener("keydown", (evt) => {
+      if (evt.key === "Enter") addCurrent();
+    });
+
+    const listBox = contentEl.createDiv({ cls: "vault-sync-list-box" });
+    const current = this.plugin.settings.excludedFolders || [];
+    if (!current.length) {
+      listBox.createDiv({
+        cls: "vault-sync-activity-empty",
+        text: "No excluded folders.",
+      });
+      return;
+    }
+
+    for (const folder of current) {
+      const row = listBox.createDiv({ cls: "vault-sync-item-row" });
+      const info = row.createDiv({ cls: "vault-sync-item-info" });
+      info.createDiv({ cls: "vault-sync-item-title", text: folder });
+      const btns = row.createDiv({ cls: "vault-sync-item-buttons" });
+      const rmBtn = btns.createEl("button", { text: "Remove" });
+      rmBtn.addEventListener("click", async () => {
+        this.plugin.settings.excludedFolders = current.filter((f) => f !== folder);
+        await this.plugin.saveSettings(false);
+        this.render();
+        if (this.onChanged) this.onChanged();
+      });
+    }
+  }
+}
+
+class DeletedFilesModal extends Modal {
+  constructor(app, plugin, bulkMode) {
+    super(app);
+    this.plugin = plugin;
+    this.bulkMode = Boolean(bulkMode);
+    this.items = [];
+    this.selected = new Set();
+    this.filter = "";
+    this.loading = true;
+    this.errorMsg = "";
+  }
+
+  async onOpen() {
+    this.titleEl.setText(this.bulkMode ? "Bulk restore deleted files" : "Deleted files");
+    this.render();
+    try {
+      this.items = await this.plugin.fetchDeletedFiles();
+      if (this.bulkMode) {
+        for (const item of this.items) {
+          if (item.history_id != null) {
+            this.selected.add(item.path);
+          }
+        }
+      }
+    } catch (err) {
+      this.errorMsg = err.message || String(err);
+    } finally {
+      this.loading = false;
+      this.render();
+    }
+  }
+
+  render() {
+    const { contentEl } = this;
+    contentEl.empty();
+
+    if (this.loading) {
+      contentEl.createDiv({ cls: "vault-sync-activity-empty", text: "Loading deleted files…" });
+      return;
+    }
+    if (this.errorMsg) {
+      contentEl.createDiv({ cls: "vault-sync-activity-empty", text: this.errorMsg });
+      return;
+    }
+
+    const search = contentEl.createEl("input", {
+      type: "search",
+      placeholder: "Filter deleted files…",
+      cls: "vault-sync-search-input",
+    });
+    search.value = this.filter;
+    search.addEventListener("input", () => {
+      this.filter = search.value.toLowerCase();
+      this.renderList(listBox, restoreSelBtn);
+    });
+
+    let restoreSelBtn = null;
+    if (this.bulkMode) {
+      const actions = contentEl.createDiv({ cls: "vault-sync-modal-actions" });
+      const allBtn = actions.createEl("button", { text: "Select all" });
+      allBtn.addEventListener("click", () => {
+        for (const item of this.items) {
+          if (item.history_id != null) this.selected.add(item.path);
+        }
+        this.renderList(listBox, restoreSelBtn);
+      });
+      const noneBtn = actions.createEl("button", { text: "Select none" });
+      noneBtn.addEventListener("click", () => {
+        this.selected.clear();
+        this.renderList(listBox, restoreSelBtn);
+      });
+      restoreSelBtn = actions.createEl("button", {
+        text: `Restore selected (${this.selected.size})`,
+        cls: "mod-cta",
+      });
+      restoreSelBtn.disabled = this.selected.size === 0;
+      restoreSelBtn.addEventListener("click", async () => {
+        const chosen = this.items
+          .filter((i) => this.selected.has(i.path) && i.history_id != null)
+          .map((i) => ({ path: i.path, id: i.history_id }));
+        if (!chosen.length) return;
+        restoreSelBtn.disabled = true;
+        try {
+          const res = await this.plugin.restoreSnapshots(chosen);
+          new Notice(
+            `Restored ${res.restored.length} file(s)${
+              res.failed.length ? `, ${res.failed.length} failed` : ""
+            }.`
+          );
+          this.close();
+        } catch (err) {
+          new Notice(`Restore failed: ${err.message || err}`);
+          restoreSelBtn.disabled = false;
+        }
+      });
+    }
+
+    const listBox = contentEl.createDiv({ cls: "vault-sync-list-box" });
+    this.renderList(listBox, restoreSelBtn);
+  }
+
+  renderList(listBox, restoreSelBtn) {
+    listBox.empty();
+    const visible = this.items.filter(
+      (i) => !this.filter || i.path.toLowerCase().includes(this.filter)
+    );
+    if (!visible.length) {
+      listBox.createDiv({
+        cls: "vault-sync-activity-empty",
+        text: this.items.length ? "No matches." : "No deleted files on server.",
+      });
+      return;
+    }
+
+    for (const item of visible) {
+      const row = listBox.createDiv({ cls: "vault-sync-item-row" });
+      const main = row.createDiv({ cls: "vault-sync-item-main" });
+
+      if (this.bulkMode) {
+        const cb = main.createEl("input", { type: "checkbox" });
+        cb.disabled = item.history_id == null;
+        cb.checked = this.selected.has(item.path);
+        cb.addEventListener("change", () => {
+          if (cb.checked) this.selected.add(item.path);
+          else this.selected.delete(item.path);
+          if (restoreSelBtn) {
+            restoreSelBtn.textContent = `Restore selected (${this.selected.size})`;
+            restoreSelBtn.disabled = this.selected.size === 0;
+          }
+        });
+      }
+
+      const info = main.createDiv({ cls: "vault-sync-item-info" });
+      const title = info.createDiv({ cls: "vault-sync-item-title", text: item.path });
+      title.setAttribute("title", item.path);
+      const meta = [
+        `Deleted ${formatDateTime(item.deleted_ms)}`,
+        item.size ? formatBytes(item.size) : "",
+        item.device ? `by ${item.device}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      info.createDiv({ cls: "vault-sync-item-sub", text: meta });
+
+      if (!this.bulkMode) {
+        const btns = row.createDiv({ cls: "vault-sync-item-buttons" });
+        if (item.history_id != null) {
+          const histBtn = btns.createEl("button", { text: "History" });
+          histBtn.addEventListener("click", () => {
+            new VersionHistoryModal(this.app, this.plugin, { path: item.path }).open();
+          });
+          const restoreBtn = btns.createEl("button", { text: "Restore", cls: "mod-cta" });
+          restoreBtn.addEventListener("click", async () => {
+            restoreBtn.disabled = true;
+            try {
+              await this.plugin.restoreSnapshots([{ path: item.path, id: item.history_id }]);
+              new Notice(`Restored ${item.path}`);
+              this.items = this.items.filter((x) => x.path !== item.path);
+              this.renderList(listBox, restoreSelBtn);
+            } catch (err) {
+              new Notice(`Restore failed: ${err.message || err}`);
+              restoreBtn.disabled = false;
+            }
+          });
+        } else {
+          btns.createSpan({ cls: "vault-sync-item-sub", text: "No snapshot" });
+        }
+      }
+    }
+  }
+}
+
+class VersionHistoryModal extends Modal {
+  constructor(app, plugin, opts) {
+    super(app);
+    this.plugin = plugin;
+    this.targetPath = opts.path || "";
+    this.prefix = opts.prefix || "";
+    this.items = [];
+    this.loading = true;
+    this.errorMsg = "";
+    this.previewText = null;
+    this.previewLabel = "";
+  }
+
+  async onOpen() {
+    this.titleEl.setText(
+      this.prefix ? "Settings version history" : `Version history: ${this.targetPath}`
+    );
+    this.render();
+    try {
+      this.items = this.prefix
+        ? await this.plugin.fetchHistoryByPrefix(this.prefix)
+        : await this.plugin.fetchHistoryByPath(this.targetPath);
+    } catch (err) {
+      this.errorMsg = err.message || String(err);
+    } finally {
+      this.loading = false;
+      this.render();
+    }
+  }
+
+  render() {
+    const { contentEl } = this;
+    contentEl.empty();
+
+    if (this.loading) {
+      contentEl.createDiv({ cls: "vault-sync-activity-empty", text: "Loading version history…" });
+      return;
+    }
+    if (this.errorMsg) {
+      contentEl.createDiv({ cls: "vault-sync-activity-empty", text: this.errorMsg });
+      return;
+    }
+
+    const listBox = contentEl.createDiv({ cls: "vault-sync-list-box" });
+    if (!this.items.length) {
+      listBox.createDiv({
+        cls: "vault-sync-activity-empty",
+        text: "No saved snapshots yet.",
+      });
+      return;
+    }
+
+    for (const item of this.items) {
+      const row = listBox.createDiv({ cls: "vault-sync-item-row" });
+      const info = row.createDiv({ cls: "vault-sync-item-info" });
+      const heading = this.prefix
+        ? `${item.path} (rev ${item.rev})`
+        : `Revision ${item.rev} · ${formatDateTime(item.ts_ms)}`;
+      const title = info.createDiv({ cls: "vault-sync-item-title", text: heading });
+      title.setAttribute("title", heading);
+      const subParts = [
+        this.prefix ? formatDateTime(item.ts_ms) : "",
+        formatBytes(item.size),
+        item.device ? `by ${item.device}` : "",
+      ].filter(Boolean);
+      info.createDiv({ cls: "vault-sync-item-sub", text: subParts.join(" · ") });
+
+      const btns = row.createDiv({ cls: "vault-sync-item-buttons" });
+      if (isTextPath(item.path)) {
+        const previewBtn = btns.createEl("button", { text: "Preview" });
+        previewBtn.addEventListener("click", async () => {
+          previewBtn.disabled = true;
+          try {
+            const buf = await this.plugin.fetchHistoryContent(item.path, item.id);
+            const text = decodeUtf8Strict(buf);
+            this.previewLabel = `${item.path} (rev ${item.rev}, ${formatDateTime(item.ts_ms)})`;
+            this.previewText = text !== null ? text : "(Binary content)";
+            this.render();
+          } catch (err) {
+            new Notice(`Preview failed: ${err.message || err}`);
+            previewBtn.disabled = false;
+          }
+        });
+      }
+
+      const restoreBtn = btns.createEl("button", { text: "Restore", cls: "mod-cta" });
+      restoreBtn.addEventListener("click", async () => {
+        restoreBtn.disabled = true;
+        try {
+          await this.plugin.restoreSnapshots([{ path: item.path, id: item.id }]);
+          new Notice(`Restored ${item.path} (rev ${item.rev}).`);
+          this.close();
+        } catch (err) {
+          new Notice(`Restore failed: ${err.message || err}`);
+          restoreBtn.disabled = false;
+        }
+      });
+    }
+
+    if (this.previewText !== null) {
+      contentEl.createDiv({ cls: "vault-sync-modal-meta", text: this.previewLabel });
+      contentEl.createEl("pre", {
+        cls: "vault-sync-preview-box",
+        text: this.previewText,
+      });
+    }
   }
 }
 
@@ -394,11 +927,18 @@ class SyncActivityModal extends Modal {
     });
 
     const pauseBtn = actions.createEl("button", {
-      text: this.plugin.settings.paused ? "Resume sync" : "Pause sync",
+      text: this.plugin.settings.paused ? "Resume" : "Pause",
     });
     pauseBtn.addEventListener("click", async () => {
       await this.plugin.togglePaused();
       this.render();
+    });
+
+    const deletedBtn = actions.createEl("button", { text: "Deleted files" });
+    deletedBtn.disabled = !this.plugin.isConfigured();
+    deletedBtn.addEventListener("click", () => {
+      this.close();
+      new DeletedFilesModal(this.app, this.plugin, false).open();
     });
 
     const settingsBtn = actions.createEl("button", { text: "Settings" });
@@ -455,53 +995,87 @@ class VaultSyncSettingTab extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
+    this.remoteStatus = null;
   }
 
   display() {
     const { containerEl } = this;
     containerEl.empty();
 
-    new Setting(containerEl)
-      .setName("Server URL")
-      .setDesc("Base URL of your vault-sync server (for example https://sync.kror.net).")
-      .addText((text) =>
-        text
-          .setPlaceholder("https://sync.kror.net")
-          .setValue(this.plugin.settings.serverUrl)
-          .onChange(async (value) => {
-            this.plugin.settings.serverUrl = value.trim();
-            await this.plugin.saveSettings(true);
-          })
+    const configured = this.plugin.isConfigured();
+    const vaultLabel =
+      (this.remoteStatus && this.remoteStatus.vault_name) ||
+      this.app.vault.getName() ||
+      "Obsidian";
+
+    const remoteSetting = new Setting(containerEl)
+      .setName("Remote vault")
+      .setDesc(
+        configured
+          ? `Currently connected to the "${vaultLabel}" remote vault (${this.plugin.cleanServerUrl()}).`
+          : "Not connected to a remote vault."
       );
 
-    let tokenInput = null;
-    new Setting(containerEl)
-      .setName("Device token")
-      .setDesc("Generated on the server with: vault-sync token create <device>")
-      .addText((text) => {
-        tokenInput = text.inputEl;
-        tokenInput.type = "password";
-        text
-          .setPlaceholder("vs_...")
-          .setValue(this.plugin.settings.token)
-          .onChange(async (value) => {
-            this.plugin.settings.token = value.trim();
-            await this.plugin.saveSettings(true);
-          });
-      })
-      .addExtraButton((btn) =>
+    if (configured) {
+      remoteSetting.addButton((btn) =>
         btn
-          .setIcon("eye")
-          .setTooltip("Show or hide token")
-          .onClick(() => {
-            if (!tokenInput) return;
-            tokenInput.type = tokenInput.type === "password" ? "text" : "password";
+          .setButtonText("Disconnect")
+          .setWarning()
+          .onClick(async () => {
+            this.plugin.settings.token = "";
+            this.remoteStatus = null;
+            await this.plugin.saveSettings(true);
+            this.display();
           })
       );
+      remoteSetting.addButton((btn) =>
+        btn.setButtonText("Manage").onClick(() => {
+          new ConnectionModal(this.app, this.plugin, () => this.display()).open();
+        })
+      );
+    } else {
+      remoteSetting.addButton((btn) =>
+        btn
+          .setButtonText("Connect")
+          .setCta()
+          .onClick(() => {
+            new ConnectionModal(this.app, this.plugin, () => this.display()).open();
+          })
+      );
+    }
+
+    const statusDesc = !configured
+      ? "Vault Sync is not configured."
+      : this.plugin.settings.paused
+      ? "Vault Sync is currently paused."
+      : this.plugin.statusKind === "error" || this.plugin.statusKind === "offline"
+      ? `Vault Sync is disconnected (${this.plugin.lastError || "offline"}).`
+      : "Vault Sync is currently running.";
+
+    const syncStatusSetting = new Setting(containerEl)
+      .setName("Sync status")
+      .setDesc(statusDesc);
+    if (configured && !this.plugin.settings.paused) {
+      syncStatusSetting.addButton((btn) =>
+        btn
+          .setButtonText("Sync now")
+          .setDisabled(this.plugin.syncRunning)
+          .onClick(() => this.plugin.triggerSync("manual", true))
+      );
+    }
+    syncStatusSetting.addButton((btn) =>
+      btn
+        .setButtonText(this.plugin.settings.paused ? "Resume" : "Pause")
+        .setDisabled(!configured)
+        .onClick(async () => {
+          await this.plugin.togglePaused();
+          this.display();
+        })
+    );
 
     new Setting(containerEl)
       .setName("Device name")
-      .setDesc("Used to label conflict copies if the same lines are edited offline.")
+      .setDesc("This name will be displayed in the activity log. Leave empty to use the default name.")
       .addText((text) =>
         text
           .setPlaceholder(defaultDeviceName())
@@ -513,105 +1087,231 @@ class VaultSyncSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Connection")
-      .setDesc("Verify reachability and token authentication.")
-      .addButton((btn) =>
-        btn.setButtonText("Test connection").onClick(async () => {
-          btn.setDisabled(true);
-          try {
-            const res = await this.plugin.testConnection();
-            new Notice(
-              `Connected as "${res.device}" (${res.file_count} files, seq ${res.head_seq}).`
-            );
-          } catch (err) {
-            new Notice(`Connection failed: ${err.message || err}`);
-          } finally {
-            btn.setDisabled(false);
-          }
-        })
-      );
-
-    new Setting(containerEl)
-      .setName("Sync Obsidian settings & plugins")
+      .setName("Conflict resolution")
       .setDesc(
-        "Syncs .obsidian config, snippets, themes, and other plugins. " +
-          "workspace*.json and vault-sync device credentials are always excluded."
+        "Choose how conflicts are resolved when a note is independently modified on multiple devices."
       )
-      .addToggle((toggle) =>
-        toggle.setValue(this.plugin.settings.syncConfigDir).onChange(async (value) => {
-          this.plugin.settings.syncConfigDir = value;
-          await this.plugin.saveSettings(false);
-          this.plugin.triggerSync("settings", false);
-        })
-      );
-
-    new Setting(containerEl)
-      .setName("Real-time WebSocket sync")
-      .setDesc("Receive edits from other devices and server tools immediately.")
-      .addToggle((toggle) =>
-        toggle.setValue(this.plugin.settings.liveSync).onChange(async (value) => {
-          this.plugin.settings.liveSync = value;
-          await this.plugin.saveSettings(true);
-        })
-      );
-
-    new Setting(containerEl)
-      .setName("Local edit debounce (ms)")
-      .setDesc("Wait before uploading edits while typing.")
-      .addText((text) =>
-        text
-          .setPlaceholder("1500")
-          .setValue(String(this.plugin.settings.debounceMs))
+      .addDropdown((drop) =>
+        drop
+          .addOption("merge", "Automatically merge")
+          .addOption("conflict-copy", "Create conflict copy")
+          .setValue(this.plugin.settings.conflictResolution || "merge")
           .onChange(async (value) => {
-            const parsed = Number.parseInt(value, 10);
-            if (!Number.isNaN(parsed) && parsed >= 300 && parsed <= 30000) {
-              this.plugin.settings.debounceMs = parsed;
-              await this.plugin.saveSettings(false);
-            }
-          })
-      );
-
-    new Setting(containerEl)
-      .setName("Additional ignored paths")
-      .setDesc("One vault-relative path or folder prefix per line.")
-      .addTextArea((area) =>
-        area
-          .setPlaceholder("Private/Scratch\nExports")
-          .setValue(this.plugin.settings.ignorePaths)
-          .onChange(async (value) => {
-            this.plugin.settings.ignorePaths = value;
+            this.plugin.settings.conflictResolution = value;
             await this.plugin.saveSettings(false);
           })
       );
 
     new Setting(containerEl)
-      .setName("Actions")
-      .setDesc("Run an immediate sync or rebuild local sync metadata without deleting files.")
+      .setName("Deleted files")
+      .setDesc("View and restore deleted files.")
       .addButton((btn) =>
         btn
-          .setButtonText("Sync now")
-          .setCta()
-          .onClick(() => this.plugin.triggerSync("manual", true))
+          .setButtonText("View")
+          .setDisabled(!configured)
+          .onClick(() => new DeletedFilesModal(this.app, this.plugin, false).open())
       )
       .addButton((btn) =>
-        btn.setButtonText("Reset local sync cache").onClick(async () => {
+        btn
+          .setButtonText("Bulk restore")
+          .setDisabled(!configured)
+          .onClick(() => new DeletedFilesModal(this.app, this.plugin, true).open())
+      );
+
+    new Setting(containerEl)
+      .setName("Activity log")
+      .setDesc("View recent sync activities for debugging.")
+      .addButton((btn) =>
+        btn.setButtonText("View").onClick(() => this.plugin.openActivityModal())
+      );
+
+    const storageSetting = new Setting(containerEl)
+      .setName("Storage usage")
+      .setDesc(configured ? "Checking server storage…" : "Connect to view server storage.");
+    const barTrack = storageSetting.controlEl.createDiv({ cls: "vault-sync-storage-bar" });
+    const barFill = barTrack.createDiv({ cls: "vault-sync-storage-fill" });
+    barFill.style.width = "0%";
+
+    if (configured) {
+      this.plugin
+        .testConnection()
+        .then((status) => {
+          this.remoteStatus = status;
+          const used = (Number(status.vault_bytes) || 0) + (Number(status.history_bytes) || 0);
+          const total = Number(status.disk_total_bytes) || 0;
+          const free = Number(status.disk_free_bytes) || 0;
+          const pct = total > 0 ? Math.min(100, Math.max(1, (used / total) * 100)) : 2;
+          barFill.style.width = `${pct.toFixed(1)}%`;
+          storageSetting.setDesc(
+            `You are using ${formatBytes(used)} ` +
+              `(${formatBytes(status.vault_bytes)} vault + ${formatBytes(status.history_bytes)} history` +
+              `${free > 0 ? `, ${formatBytes(free)} free on server` : ""})`
+          );
+          remoteSetting.setDesc(
+            `Currently connected to the "${status.vault_name}" remote vault (${this.plugin.cleanServerUrl()}).`
+          );
+        })
+        .catch(() => {
+          storageSetting.setDesc("Server unreachable.");
+        });
+    }
+
+    new Setting(containerEl)
+      .setName("Diagnostics")
+      .setDesc("Copy sanitized sync state or rebuild local sync metadata without deleting files.")
+      .addButton((btn) =>
+        btn.setButtonText("Copy debug info").onClick(async () => {
+          const info = this.plugin.buildDebugInfo(this.remoteStatus);
+          await navigator.clipboard.writeText(JSON.stringify(info, null, 2));
+          new Notice("Copied debug info to clipboard.");
+        })
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Reset cache").onClick(async () => {
           await this.plugin.resetLocalCache();
           new Notice("Vault Sync cache reset; reconciling vault.");
         })
       );
+
+    new Setting(containerEl).setName("Selective sync").setHeading();
+
+    const excludedCount = (this.plugin.settings.excludedFolders || []).length;
+    new Setting(containerEl)
+      .setName("Excluded folders")
+      .setDesc(
+        excludedCount > 0
+          ? `Prevent certain folders from being synced (${excludedCount} excluded).`
+          : "Prevent certain folders from being synced."
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Manage").onClick(() => {
+          new ExcludedFoldersModal(this.app, this.plugin, () => this.display()).open();
+        })
+      );
+
+    const selectiveToggles = [
+      [
+        "Sync images",
+        "Sync image files with these extensions: bmp, png, jpg, jpeg, gif, svg, webp, avif.",
+        "syncImages",
+      ],
+      [
+        "Sync audio",
+        "Sync audio files with these extensions: mp3, wav, m4a, 3gp, flac, ogg, oga, opus.",
+        "syncAudio",
+      ],
+      [
+        "Sync videos",
+        "Sync video files with these extensions: mp4, webm, ogv, mov, mkv.",
+        "syncVideos",
+      ],
+      ["Sync PDFs", "Sync PDF files.", "syncPdfs"],
+      ["Sync all other types", "Sync unsupported file types.", "syncOtherTypes"],
+    ];
+
+    for (const [name, desc, key] of selectiveToggles) {
+      new Setting(containerEl)
+        .setName(name)
+        .setDesc(desc)
+        .addToggle((toggle) =>
+          toggle.setValue(Boolean(this.plugin.settings[key])).onChange(async (val) => {
+            this.plugin.settings[key] = val;
+            await this.plugin.saveSettings(false);
+            this.plugin.triggerSync("settings", false);
+          })
+        );
+    }
+
+    new Setting(containerEl).setName("Vault configuration sync").setHeading();
+
+    new Setting(containerEl)
+      .setName("Settings version history")
+      .setDesc("View and restore version history of setting files.")
+      .addButton((btn) =>
+        btn
+          .setButtonText("View")
+          .setDisabled(!configured)
+          .onClick(() => {
+            const cfg = this.app.vault.configDir || ".obsidian";
+            new VersionHistoryModal(this.app, this.plugin, { prefix: `${cfg}/` }).open();
+          })
+      );
+
+    const configToggles = [
+      [
+        "Main settings",
+        "Enable to sync editor settings, files & links settings, etc.",
+        "syncMainSettings",
+      ],
+      [
+        "Appearance settings",
+        "Sync appearance settings like dark mode, active theme, and enabled snippets.",
+        "syncAppearance",
+      ],
+      [
+        "Themes and snippets",
+        "Sync downloaded themes and snippets. Whether they are enabled depends on the previous setting.",
+        "syncThemesSnippets",
+      ],
+      ["Hotkeys", "Sync custom hotkeys.", "syncHotkeys"],
+      ["Active core plugin list", "Sync which core plugins are enabled.", "syncCorePluginList"],
+      ["Core plugin settings", "Sync core plugin settings.", "syncCorePluginSettings"],
+      [
+        "Active community plugin list",
+        "Sync which community plugins are enabled.",
+        "syncCommunityPluginList",
+      ],
+      [
+        "Installed community plugins",
+        "Sync installed community plugins (.js, .css, and manifest.json files) and their settings.",
+        "syncInstalledPlugins",
+      ],
+    ];
+
+    for (const [name, desc, key] of configToggles) {
+      new Setting(containerEl)
+        .setName(name)
+        .setDesc(desc)
+        .addToggle((toggle) =>
+          toggle.setValue(Boolean(this.plugin.settings[key])).onChange(async (val) => {
+            this.plugin.settings[key] = val;
+            await this.plugin.saveSettings(false);
+            this.plugin.triggerSync("settings", false);
+          })
+        );
+    }
   }
 }
 
 class VaultSyncPlugin extends Plugin {
   async onload() {
+    const rawSaved = (await this.loadData()) || {};
     this.settings = Object.assign(
       {},
       DEFAULT_SETTINGS,
       { deviceName: defaultDeviceName() },
-      await this.loadData()
+      rawSaved
     );
-    if (!this.settings.deviceName) {
-      this.settings.deviceName = defaultDeviceName();
+    if (!Array.isArray(this.settings.excludedFolders)) {
+      this.settings.excludedFolders = [];
+    }
+    if (typeof rawSaved.ignorePaths === "string" && rawSaved.ignorePaths.trim()) {
+      const merged = new Set(this.settings.excludedFolders);
+      for (const line of rawSaved.ignorePaths.split(/\r?\n/)) {
+        const cleaned = line.trim().replace(/^\/+|\/+$/g, "");
+        if (cleaned) merged.add(cleaned);
+      }
+      this.settings.excludedFolders = Array.from(merged).sort();
+    }
+    if (rawSaved.syncConfigDir === false) {
+      this.settings.syncMainSettings = false;
+      this.settings.syncAppearance = false;
+      this.settings.syncThemesSnippets = false;
+      this.settings.syncHotkeys = false;
+      this.settings.syncCorePluginList = false;
+      this.settings.syncCorePluginSettings = false;
+      this.settings.syncCommunityPluginList = false;
+      this.settings.syncInstalledPlugins = false;
     }
 
     this.state = await this.loadLocalState();
@@ -651,6 +1351,41 @@ class VaultSyncPlugin extends Plugin {
       name: "Open sync activity",
       callback: () => this.openActivityModal(),
     });
+    this.addCommand({
+      id: "open-deleted-files",
+      name: "View deleted files",
+      callback: () => new DeletedFilesModal(this.app, this, false).open(),
+    });
+    this.addCommand({
+      id: "open-file-history",
+      name: "Open version history for current file",
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || !this.isConfigured()) return false;
+        if (!checking) {
+          new VersionHistoryModal(this.app, this, {
+            path: this.normalizeSyncPath(file.path),
+          }).open();
+        }
+        return true;
+      },
+    });
+
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu, file) => {
+        if (!(file instanceof TFile) || !this.isConfigured()) return;
+        menu.addItem((item) =>
+          item
+            .setTitle("Vault Sync: Version history")
+            .setIcon("history")
+            .onClick(() => {
+              new VersionHistoryModal(this.app, this, {
+                path: this.normalizeSyncPath(file.path),
+              }).open();
+            })
+        );
+      })
+    );
 
     this.registerEvent(
       this.app.vault.on("create", (file) => this.onLocalVaultEvent(file.path))
@@ -768,6 +1503,13 @@ class VaultSyncPlugin extends Plugin {
     menu.addSeparator();
     menu.addItem((item) =>
       item
+        .setTitle("Deleted files")
+        .setIcon("trash")
+        .setDisabled(!this.isConfigured())
+        .onClick(() => new DeletedFilesModal(this.app, this, false).open())
+    );
+    menu.addItem((item) =>
+      item
         .setTitle("Sync activity")
         .setIcon("list")
         .onClick(() => this.openActivityModal())
@@ -869,6 +1611,36 @@ class VaultSyncPlugin extends Plugin {
     }
   }
 
+  effectiveDeviceName() {
+    return (this.settings.deviceName || "").trim() || defaultDeviceName();
+  }
+
+  buildDebugInfo(remoteStatus) {
+    return {
+      version: this.manifest.version,
+      serverUrl: this.cleanServerUrl(),
+      deviceName: this.effectiveDeviceName(),
+      status: this.statusKind,
+      wsConnected: this.wsConnected,
+      lastSeq: this.state.lastSeq,
+      trackedFiles: Object.keys(this.state.files).length,
+      lastSync: this.lastSyncMs ? formatDateTime(this.lastSyncMs) : "never",
+      lastError: this.lastError || null,
+      conflictResolution: this.settings.conflictResolution,
+      excludedFolders: this.settings.excludedFolders,
+      remote: remoteStatus
+        ? {
+            vault_name: remoteStatus.vault_name,
+            head_seq: remoteStatus.head_seq,
+            file_count: remoteStatus.file_count,
+            vault_bytes: remoteStatus.vault_bytes,
+            history_bytes: remoteStatus.history_bytes,
+          }
+        : null,
+      recentActivity: this.activity.slice(0, 20),
+    };
+  }
+
   cleanServerUrl() {
     return (this.settings.serverUrl || "").trim().replace(/\/+$/, "");
   }
@@ -899,7 +1671,10 @@ class VaultSyncPlugin extends Plugin {
       if (!parsed || typeof parsed !== "object") return fallback;
       return {
         version: 1,
-        clientId: typeof parsed.clientId === "string" && parsed.clientId ? parsed.clientId : randomHex(12),
+        clientId:
+          typeof parsed.clientId === "string" && parsed.clientId
+            ? parsed.clientId
+            : randomHex(12),
         lastSeq: Number.isFinite(parsed.lastSeq) ? parsed.lastSeq : 0,
         files: parsed.files && typeof parsed.files === "object" ? parsed.files : {},
         shadows: parsed.shadows && typeof parsed.shadows === "object" ? parsed.shadows : {},
@@ -1002,32 +1777,110 @@ class VaultSyncPlugin extends Plugin {
     return normalizePath(rawPath).normalize("NFC");
   }
 
-  customIgnoreRules() {
-    return (this.settings.ignorePaths || "")
-      .split(/\r?\n/)
-      .map((line) => line.trim().replace(/^\/+|\/+$/g, ""))
-      .filter(Boolean)
-      .map((line) => this.normalizeSyncPath(line));
+  anyConfigSyncEnabled() {
+    const s = this.settings;
+    return Boolean(
+      s.syncMainSettings ||
+        s.syncAppearance ||
+        s.syncThemesSnippets ||
+        s.syncHotkeys ||
+        s.syncCorePluginList ||
+        s.syncCorePluginSettings ||
+        s.syncCommunityPluginList ||
+        s.syncInstalledPlugins
+    );
+  }
+
+  isConfigFileAllowed(subPath) {
+    const s = this.settings;
+    if (
+      subPath === "workspace.json" ||
+      subPath === "workspace-mobile.json" ||
+      subPath === "sync.json" ||
+      subPath === "plugins/vault-sync" ||
+      subPath.startsWith("plugins/vault-sync/") ||
+      subPath === "cache" ||
+      subPath.startsWith("cache/") ||
+      subPath === "indexeddb" ||
+      subPath.startsWith("indexeddb/")
+    ) {
+      return false;
+    }
+    if (subPath === "app.json") return Boolean(s.syncMainSettings);
+    if (subPath === "appearance.json") return Boolean(s.syncAppearance);
+    if (subPath === "hotkeys.json") return Boolean(s.syncHotkeys);
+    if (subPath === "core-plugins.json" || subPath === "core-plugins-migration.json") {
+      return Boolean(s.syncCorePluginList);
+    }
+    if (subPath === "community-plugins.json") {
+      return Boolean(s.syncCommunityPluginList);
+    }
+    if (subPath.startsWith("themes/") || subPath.startsWith("snippets/")) {
+      return Boolean(s.syncThemesSnippets);
+    }
+    if (subPath.startsWith("plugins/")) {
+      return Boolean(s.syncInstalledPlugins);
+    }
+    if (!subPath.includes("/") && subPath.endsWith(".json")) {
+      return Boolean(s.syncCorePluginSettings);
+    }
+    return Boolean(s.syncMainSettings);
+  }
+
+  isFileTypeAllowed(relPath) {
+    const ext = fileExtension(relPath);
+    if (CORE_NOTE_EXTENSIONS.has(ext)) return true;
+    if (IMAGE_EXTENSIONS.has(ext)) return Boolean(this.settings.syncImages);
+    if (AUDIO_EXTENSIONS.has(ext)) return Boolean(this.settings.syncAudio);
+    if (VIDEO_EXTENSIONS.has(ext)) return Boolean(this.settings.syncVideos);
+    if (PDF_EXTENSIONS.has(ext)) return Boolean(this.settings.syncPdfs);
+    return Boolean(this.settings.syncOtherTypes);
+  }
+
+  isIgnoredFolder(rawFolder) {
+    const rel = this.normalizeSyncPath(rawFolder);
+    if (!rel || rel === "/" || rel === ".") return true;
+    const cfg = this.app.vault.configDir || ".obsidian";
+    if (rel === cfg) return !this.anyConfigSyncEnabled();
+    if (rel.startsWith(`${cfg}/`)) {
+      const sub = rel.slice(cfg.length + 1);
+      if (
+        sub === "plugins/vault-sync" ||
+        sub.startsWith("plugins/vault-sync/") ||
+        sub === "cache" ||
+        sub.startsWith("cache/") ||
+        sub === "indexeddb" ||
+        sub.startsWith("indexeddb/")
+      ) {
+        return true;
+      }
+      if ((sub === "themes" || sub.startsWith("themes/") || sub === "snippets" || sub.startsWith("snippets/")) && !this.settings.syncThemesSnippets) {
+        return true;
+      }
+      if ((sub === "plugins" || sub.startsWith("plugins/")) && !this.settings.syncInstalledPlugins) {
+        return true;
+      }
+      return false;
+    }
+    for (const part of rel.split("/")) {
+      if (part === ".git" || part === ".trash") return true;
+    }
+    for (const folder of this.settings.excludedFolders || []) {
+      const rule = this.normalizeSyncPath(folder);
+      if (rule && (rel === rule || rel.startsWith(`${rule}/`))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   isIgnoredPath(rawPath) {
     const rel = this.normalizeSyncPath(rawPath);
     if (!rel || rel === "/" || rel === ".") return true;
     const cfg = this.app.vault.configDir || ".obsidian";
-    if (!this.settings.syncConfigDir && (rel === cfg || rel.startsWith(`${cfg}/`))) {
-      return true;
-    }
-    if (
-      rel === `${cfg}/workspace.json` ||
-      rel === `${cfg}/workspace-mobile.json` ||
-      rel === `${cfg}/plugins/vault-sync` ||
-      rel.startsWith(`${cfg}/plugins/vault-sync/`) ||
-      rel === `${cfg}/cache` ||
-      rel.startsWith(`${cfg}/cache/`) ||
-      rel === `${cfg}/indexeddb` ||
-      rel.startsWith(`${cfg}/indexeddb/`)
-    ) {
-      return true;
+    if (rel === cfg) return !this.anyConfigSyncEnabled();
+    if (rel.startsWith(`${cfg}/`)) {
+      return !this.isConfigFileAllowed(rel.slice(cfg.length + 1));
     }
     const parts = rel.split("/");
     for (const part of parts) {
@@ -1042,12 +1895,13 @@ class VaultSyncPlugin extends Plugin {
         return true;
       }
     }
-    for (const rule of this.customIgnoreRules()) {
-      if (rel === rule || rel.startsWith(`${rule}/`)) {
+    for (const folder of this.settings.excludedFolders || []) {
+      const rule = this.normalizeSyncPath(folder);
+      if (rule && (rel === rule || rel.startsWith(`${rule}/`))) {
         return true;
       }
     }
-    return false;
+    return !this.isFileTypeAllowed(rel);
   }
 
   markSuppressed(relPath) {
@@ -1067,7 +1921,7 @@ class VaultSyncPlugin extends Plugin {
   onLocalVaultEvent(rawPath) {
     if (this.unloading || this.settings.paused || !this.isConfigured()) return;
     const rel = this.normalizeSyncPath(rawPath);
-    if (!rel || this.isIgnoredPath(rel) || this.isSuppressed(rel)) return;
+    if (!rel || this.isSuppressed(rel)) return;
     if (this.debounceTimer) {
       window.clearTimeout(this.debounceTimer);
     }
@@ -1106,6 +1960,24 @@ class VaultSyncPlugin extends Plugin {
     return res;
   }
 
+  async testConnectionWith(serverUrl, token) {
+    const base = (serverUrl || "").trim().replace(/\/+$/, "");
+    if (!base) throw new Error("Server URL is empty");
+    if (!(token || "").trim()) throw new Error("Device token is empty");
+    const res = await requestUrl({
+      url: `${base}/v1/status`,
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token.trim()}`,
+        "X-Client-Id": this.state.clientId,
+      },
+      throw: false,
+    });
+    if (res.status === 401) throw new Error("Unauthorized (invalid token)");
+    if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+    return res.json;
+  }
+
   async testConnection() {
     const res = await this.apiRequest("/v1/status");
     if (res.status !== 200) {
@@ -1113,6 +1985,46 @@ class VaultSyncPlugin extends Plugin {
     }
     this.authFailed = false;
     return res.json;
+  }
+
+  async fetchDeletedFiles() {
+    const res = await this.apiRequest("/v1/deleted");
+    if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+    return (res.json && res.json.deleted) || [];
+  }
+
+  async fetchHistoryByPath(relPath) {
+    const res = await this.apiRequest(`/v1/history?path=${encodeURIComponent(relPath)}`);
+    if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+    return (res.json && res.json.history) || [];
+  }
+
+  async fetchHistoryByPrefix(prefix) {
+    const res = await this.apiRequest(`/v1/history?prefix=${encodeURIComponent(prefix)}`);
+    if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+    return (res.json && res.json.history) || [];
+  }
+
+  async fetchHistoryContent(relPath, historyId) {
+    const q = `path=${encodeURIComponent(relPath)}&id=${encodeURIComponent(String(historyId))}`;
+    const res = await this.apiRequest(`/v1/history/content?${q}`);
+    if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+    return res.arrayBuffer;
+  }
+
+  async restoreSnapshots(items) {
+    const res = await this.apiRequest("/v1/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+    });
+    if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+    const data = res.json || { restored: [], failed: [] };
+    for (const item of data.restored || []) {
+      this.logActivity("download", `Restored ${item.path}`);
+    }
+    this.triggerSync("restore", true);
+    return data;
   }
 
   wsUrl() {
@@ -1136,7 +2048,10 @@ class VaultSyncPlugin extends Plugin {
     ) {
       return;
     }
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+    ) {
       return;
     }
     if (this.wsReconnectTimer) {
@@ -1374,8 +2289,7 @@ class VaultSyncPlugin extends Plugin {
         continue;
       }
       for (const folder of listed.folders) {
-        const normFolder = this.normalizeSyncPath(folder);
-        if (!this.isIgnoredPath(normFolder)) {
+        if (!this.isIgnoredFolder(folder)) {
           stack.push(folder);
         }
       }
@@ -1525,8 +2439,9 @@ class VaultSyncPlugin extends Plugin {
       }
 
       const baseShadow = this.state.shadows[relPath];
+      const allowMerge = (this.settings.conflictResolution || "merge") === "merge";
       let merged = false;
-      if (typeof baseShadow === "string" && isTextPath(relPath)) {
+      if (allowMerge && typeof baseShadow === "string" && isTextPath(relPath)) {
         const localText = decodeUtf8Strict(localBytes);
         const remoteText = decodeUtf8Strict(remoteBytes);
         if (localText !== null && remoteText !== null) {
@@ -1548,7 +2463,7 @@ class VaultSyncPlugin extends Plugin {
       }
 
       if (!merged) {
-        const conflictPath = formatConflictPath(relPath, this.settings.deviceName);
+        const conflictPath = formatConflictPath(relPath, this.effectiveDeviceName());
         await this.writeLocalFile(conflictPath, localBytes);
         await this.writeLocalFile(relPath, remoteBytes);
         const st = await adapter.stat(relPath);
@@ -1567,7 +2482,7 @@ class VaultSyncPlugin extends Plugin {
 
     if (isFull && hadPriorState) {
       for (const trackedPath of Object.keys(this.state.files)) {
-        if (remoteLivePaths.has(trackedPath)) continue;
+        if (remoteLivePaths.has(trackedPath) || this.isIgnoredPath(trackedPath)) continue;
         const tracked = this.state.files[trackedPath];
         if (await adapter.exists(trackedPath)) {
           const localBytes = await adapter.readBinary(trackedPath);
