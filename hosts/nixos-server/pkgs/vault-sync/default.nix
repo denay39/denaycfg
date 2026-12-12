@@ -10,14 +10,14 @@ let
     libraries = [ python3Packages.aiohttp ];
   } (builtins.readFile ./vault_sync.py);
 
-  plugin = runCommand "vault-sync-plugin-1.0.0" { } ''
+  plugin = runCommand "vault-sync-plugin-1.1.0" { } ''
     mkdir -p "$out"
     cp ${./plugin/manifest.json} "$out/manifest.json"
     cp ${./plugin/main.js} "$out/main.js"
     cp ${./plugin/styles.css} "$out/styles.css"
   '';
 in
-runCommand "vault-sync-1.0.0" {
+runCommand "vault-sync-1.1.0" {
   passthru = { inherit plugin; };
   meta = {
     description = "Self-hosted Obsidian vault sync server and plugin";
