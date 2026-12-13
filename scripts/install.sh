@@ -306,7 +306,8 @@ enroll_backup_yubikey() {
 prepare_checkout() {
   if [[ -z $source ]]; then
     printf '\nCloning %s (branch main)...\n' "$repo_url"
-    git clone --branch main --origin origin "$repo_url" "$work/repo"
+    ( umask 022; git clone --branch main --origin origin "$repo_url" "$work/repo" )
+    chmod 0755 "$work/repo"
     [[ -f $work/repo/flake.nix && -f $work/repo/flake.lock && -f $work/repo/hosts/$host/hardware.nix ]] ||
       fail 'Cloned repository is missing expected nix-denay flake files.'
     return
@@ -316,12 +317,15 @@ prepare_checkout() {
   local -a source_git=(git -c safe.directory="$source" -C "$source")
   revision=$("${source_git[@]}" rev-parse --verify HEAD)
   mkdir -m 0755 "$work/repo"
-  git init --quiet --initial-branch=main --template= "$work/repo"
-  git -c safe.directory="$source" -C "$work/repo" fetch --quiet --no-tags \
-    "$source" "$revision:refs/remotes/origin/main"
-  git -C "$work/repo" reset --quiet --mixed refs/remotes/origin/main
-  git -C "$work/repo" remote add origin "$repo_url"
-  git -C "$work/repo" branch --quiet --set-upstream-to=origin/main main
+  (
+    umask 022
+    git init --quiet --initial-branch=main --template= "$work/repo"
+    git -c safe.directory="$source" -C "$work/repo" fetch --quiet --no-tags \
+      "$source" "$revision:refs/remotes/origin/main"
+    git -C "$work/repo" reset --quiet --mixed refs/remotes/origin/main
+    git -C "$work/repo" remote add origin "$repo_url"
+    git -C "$work/repo" branch --quiet --set-upstream-to=origin/main main
+  )
 
   "${source_git[@]}" ls-files --cached --others --exclude-standard --deduplicate -z >"$work/source-files"
   while IFS= read -r -d '' file; do
@@ -330,12 +334,15 @@ prepare_checkout() {
   tar --create --file="$work/source.tar" --directory="$source" --null --verbatim-files-from \
     --exclude=.git --exclude=result --exclude='result-*' --exclude=__pycache__ \
     --no-recursion --files-from="$work/files"
-  tar --extract --file="$work/source.tar" --directory="$work/repo" --no-same-owner
+  ( umask 022; tar --extract --file="$work/source.tar" --directory="$work/repo" --no-same-owner )
   rm -- "$work/source.tar"
   git -C "$work/repo" ls-files --others --exclude-standard -z >"$work/new-files"
   if [[ -s $work/new-files ]]; then
-    git --literal-pathspecs -C "$work/repo" add --intent-to-add \
-      --pathspec-from-file="$work/new-files" --pathspec-file-nul
+    (
+      umask 022
+      git --literal-pathspecs -C "$work/repo" add --intent-to-add \
+        --pathspec-from-file="$work/new-files" --pathspec-file-nul
+    )
   fi
 }
 
@@ -445,10 +452,11 @@ main() {
   btrfs subvolume create "$work/btrfs-root/@home"
   btrfs subvolume create "$work/btrfs-root/@nix"
   btrfs subvolume create "$work/btrfs-root/@log"
+  chmod 0755 "$work/btrfs-root/@" "$work/btrfs-root/@home" "$work/btrfs-root/@nix" "$work/btrfs-root/@log"
   umount "$work/btrfs-root"
   install -d -m 0755 /mnt
   mount -t btrfs -o "subvol=@,$btrfs_opts" "$rootpart" /mnt
-  install -d -m 0755 /mnt/home /mnt/nix /mnt/var/log /mnt/boot /mnt/etc /mnt/etc/nixos
+  install -d -m 0755 /mnt/home /mnt/nix /mnt/var /mnt/var/log /mnt/boot /mnt/etc /mnt/etc/nixos
   mount -t btrfs -o "subvol=@home,$btrfs_opts" "$rootpart" /mnt/home
   mount -t btrfs -o "subvol=@nix,$btrfs_opts" "$rootpart" /mnt/nix
   mount -t btrfs -o "subvol=@log,$btrfs_opts" "$rootpart" /mnt/var/log
@@ -458,7 +466,7 @@ main() {
   rm -- "/mnt/etc/nixos/hosts/$host/hardware.nix"
   install -m 0644 "$work/hardware.nix" "/mnt/etc/nixos/hosts/$host/hardware.nix"
   verify_boot_devices
-  nixos-install --root /mnt --flake "path:/mnt/etc/nixos#$host" --no-update-lock-file --no-root-passwd
+  ( umask 022; nixos-install --root /mnt --flake "path:/mnt/etc/nixos#$host" --no-update-lock-file --no-root-passwd )
   eac_ca=$("${nixcmd[@]}" eval --raw --no-update-lock-file \
     "path:/mnt/etc/nixos#nixosConfigurations.$host.pkgs.cachyosKernels.cachyos-eac-signing-key")/cachyos-eac-ca.crt
   for efi in /mnt/boot/EFI/systemd/systemd-bootx64.efi /mnt/boot/EFI/BOOT/BOOTX64.EFI; do

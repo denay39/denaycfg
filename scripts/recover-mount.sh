@@ -71,7 +71,7 @@ main() {
 
   install -d -m 0755 /mnt
   mount -t btrfs -o "subvol=@,$btrfs_opts" "$root_dev" /mnt
-  install -d -m 0755 /mnt/home /mnt/nix /mnt/var/log /mnt/boot
+  install -d -m 0755 /mnt/home /mnt/nix /mnt/var /mnt/var/log /mnt/boot
   mount -t btrfs -o "subvol=@home,$btrfs_opts" "$root_dev" /mnt/home
   mount -t btrfs -o "subvol=@nix,$btrfs_opts" "$root_dev" /mnt/nix
   mount -t btrfs -o "subvol=@log,$btrfs_opts" "$root_dev" /mnt/var/log
