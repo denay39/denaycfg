@@ -9,7 +9,7 @@ Shared modules, packages, and dotfiles imported by `nix-denay`. Reference: [docs
 - `common/modules/ssh.nix` — Home Manager `services.ssh-agent`, global SSH keepalives/`HashKnownHosts`/`ControlMaster`, and `~/.ssh` permissions enforcement.
 - `common/modules/nixos-networking.nix` — IPv6 disable, NetworkManager (without `NetworkManager-wait-online`), and Avahi mDNS.
 - `common/modules/nixos-yubikey.nix` — YubiKey udev rules (`69-yubikey.rules`), `pcscd`, `denay`-scoped PC/SC polkit rules, `sudo-rs` (`wheelNeedsPassword = true`), `pam_u2f` (`pam://nix-denay`, `/etc/u2f-mappings`) on `sudo`/`sudo-i`, and `yubikey-tool`.
-- `common/pkgs/` — `filen.nix`, `yubikey-tool.nix`, and `openbot/` (`disable-analytics.mjs` patch + pinned release metadata).
+- `common/pkgs/` — `yubikey-tool.nix` and `openbot/` (`disable-analytics.mjs` patch + pinned release metadata).
 - `common/dotfiles/` — `btop.conf`, `fastfetch.jsonc`, `starship.toml`.
 
 ## Constraints

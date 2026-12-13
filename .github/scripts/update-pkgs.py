@@ -48,40 +48,6 @@ def replace_once(text: str, pattern: str, replacement: str, label: str) -> str:
     return updated
 
 
-def update_filen() -> str | None:
-    path = ROOT / "common/pkgs/filen.nix"
-    text = path.read_text()
-    current = re.search(r'^\s*version = "([^"]+)";', text, re.MULTILINE)
-    if not current:
-        raise RuntimeError("Could not find filen version")
-    old_ver = current.group(1)
-    new_ver = latest_tag("FilenCloudDienste/filen-cli-releases")
-    if new_ver == old_ver:
-        return None
-    linux_hash = prefetch_sri(
-        f"https://github.com/FilenCloudDienste/filen-cli-releases/releases/download/{new_ver}/filen-cli-{new_ver}-x86_64-unknown-linux-musl"
-    )
-    darwin_hash = prefetch_sri(
-        f"https://github.com/FilenCloudDienste/filen-cli-releases/releases/download/{new_ver}/filen-cli-{new_ver}-aarch64-apple-darwin"
-    )
-    text = replace_once(text, r'(^\s*version = ")[^"]+(";)', rf"\g<1>{new_ver}\g<2>", "filen version")
-    text = replace_once(
-        text,
-        r'(target = "x86_64-unknown-linux-musl";\n\s*hash = ")[^"]+(";)',
-        rf"\g<1>{linux_hash}\g<2>",
-        "filen linux hash",
-    )
-    text = replace_once(
-        text,
-        r'(target = "aarch64-apple-darwin";\n\s*hash = ")[^"]+(";)',
-        rf"\g<1>{darwin_hash}\g<2>",
-        "filen darwin hash",
-    )
-    path.write_text(text)
-    subprocess.check_call(["nix", "build", "--no-link", "--no-update-lock-file", ".#checks.x86_64-linux.filen"], cwd=ROOT)
-    return f"- `filen-cli`: `{old_ver}` -> `{new_ver}`"
-
-
 def update_strata() -> str | None:
     path = ROOT / "hosts/nix-denay/pkgs/strata.nix"
     text = path.read_text()
@@ -160,7 +126,7 @@ def main() -> None:
     body_path = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     changes: list[str] = []
 
-    for fn in (update_filen, update_strata, update_openbot):
+    for fn in (update_strata, update_openbot):
         res = fn()
         if res:
             changes.append(res)

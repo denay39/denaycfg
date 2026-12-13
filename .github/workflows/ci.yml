@@ -37,7 +37,6 @@ jobs:
             .#checks.x86_64-linux.install \
             .#checks.x86_64-linux.recover-mount \
             .#checks.x86_64-linux.secureboot-setup \
-            .#checks.x86_64-linux.filen \
             .#checks.x86_64-linux.yubikey-tool \
             .#checks.x86_64-linux.strata \
             .#checks.x86_64-linux.openbot

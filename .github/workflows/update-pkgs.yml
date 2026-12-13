@@ -24,7 +24,7 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-      - name: Update filen, strata, and openbot
+      - name: Update strata and openbot
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 .github/scripts/update-pkgs.py "${{ runner.temp }}/pr-body.md"

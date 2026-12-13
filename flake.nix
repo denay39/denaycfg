@@ -34,7 +34,6 @@
           rootDev = self.nixosConfigurations.nix-denay.config.fileSystems."/".device;
           espDev = self.nixosConfigurations.nix-denay.config.fileSystems."/boot".device;
         };
-        filen = pkgs.callPackage ./common/pkgs/filen.nix { };
         secureboot-setup = pkgs.callPackage ./secureboot-setup.nix {
           cachyosEacSigningKey = self.nixosConfigurations.nix-denay.pkgs.cachyosKernels.cachyos-eac-signing-key;
         };
@@ -44,7 +43,6 @@
         install = self.packages.${system}.install;
         recover-mount = self.packages.${system}.recover-mount;
         secureboot-setup = self.packages.${system}.secureboot-setup;
-        filen = self.packages.${system}.filen;
         yubikey-tool = pkgs.callPackage ./common/pkgs/yubikey-tool.nix {
           hostName = "nix-denay";
           userName = "denay";

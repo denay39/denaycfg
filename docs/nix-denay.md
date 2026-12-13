@@ -23,7 +23,7 @@ Related: [nix-denay-security.md](nix-denay-security.md) · [install.md](install.
 - **Networking & VPN** (`hosts/nix-denay/modules/system/networking.nix`, `common/modules/nixos-networking.nix`): NetworkManager, Avahi mDNS, IPv6 and ModemManager disabled, `services.mullvad-vpn` (`gui.enable = true`).
 - **Applications & packaging quirks** (`hosts/nix-denay/modules/system/applications.nix`, `hosts/nix-denay/pkgs/`):
   - `brave-origin` (`plasmaSupport = true`) is the default browser (`xdg.mimeApps`).
-  - `antigravity-hub` GUI and `antigravity-cli`, stock `spotify`, `discord` (`withTTS = false` matching disabled `speechd`, `disableUpdater: true` + `localModulesRoot`, pinned to `amdgpu` iGPU so it does not hold RTX 3070), `strata`, `openbot` (`disable-analytics.mjs`), `filen`, `veracrypt` (app only), `cryptomator`, `google-drive-ocamlfuse` + KDE `kio-gdrive`/`kaccounts-integration`/`kaccounts-providers`, stock `virtualisation.waydroid`.
+  - `antigravity-hub` GUI and `antigravity-cli`, stock `spotify`, `discord` (`withTTS = false` matching disabled `speechd`, `disableUpdater: true` + `localModulesRoot`, pinned to `amdgpu` iGPU so it does not hold RTX 3070), `strata`, `openbot` (`disable-analytics.mjs`), `veracrypt` (app only), `cryptomator`, `google-drive-ocamlfuse` + KDE `kio-gdrive`/`kaccounts-integration`/`kaccounts-providers`, stock `virtualisation.waydroid`.
   - `appimageTools.wrapType2`: use function form `finalAttrs.contents` in `extraInstallCommands`, never a second `appimageTools.extract`.
   - `programs.localsend` (`openFirewall = true`): overrides wrapper `LD_LIBRARY_PATH` with `zlib` and `$out/app/localsend/lib` until fixed upstream.
   - `programs.obs-studio`: CUDA enabled (`cudaSupport = true`) with `obs-pipewire-audio-capture`.

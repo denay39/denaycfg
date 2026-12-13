@@ -1,4 +1,4 @@
-{ inputs, lib, pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   programs.git.enable = true;
@@ -7,8 +7,6 @@
     (brave-origin.override { plasmaSupport = true; })
     antigravity-hub
     spotify
-
-    inputs.self.packages.${stdenv.hostPlatform.system}.filen
 
     yubioath-flutter
     lm_sensors
