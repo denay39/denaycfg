@@ -3,7 +3,7 @@ set +x
 set -euo pipefail
 
 host=nix-denay
-repo_url='https://github.com/rikkichy/denaycfg.git'
+repo_url='https://github.com/denay39/denaycfg.git'
 btrfs_opts='compress=zstd:1,noatime,space_cache=v2,discard=async'
 
 report_exit() {
@@ -26,7 +26,7 @@ Usage: nixcfg-install [--help | --list-disks | --plan] [REPOSITORY]
 
 Interactively install nix-denay from an x86_64 UEFI NixOS live ISO with
 Secure Boot disabled, networking, and a root terminal:
-  sudo nix --extra-experimental-features 'nix-command flakes' run github:rikkichy/denaycfg#install
+  sudo nix --extra-experimental-features 'nix-command flakes' run github:denay39/denaycfg#install
 or from a local checkout:
   sudo nix --extra-experimental-features 'nix-command flakes' run path:.#install
 
@@ -34,7 +34,7 @@ or from a local checkout:
 --list-disks  Read-only disk inventory and exclusion reasons; no selection.
 --plan        Optional read-only inventory and step outline; no host evaluation.
 REPOSITORY    Optional local mutable Git checkout. When omitted outside a local
-              checkout, clones https://github.com/rikkichy/denaycfg.git.
+              checkout, clones https://github.com/denay39/denaycfg.git.
 
 Installation ERASES ONE WHOLE DISK after a single ERASE confirmation. It creates
 GPT, a 2 GiB FAT32 EFI partition (BOOT), and a Btrfs partition (nixos) with

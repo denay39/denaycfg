@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Public repo `rikkichy/denaycfg`.
+Public repo `denay39/denaycfg`.
 
 ## Priorities (earlier wins ties)
 

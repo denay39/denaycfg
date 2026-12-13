@@ -44,7 +44,22 @@
     earlySetup = true;
   };
 
+  services.udev.extraRules = ''
+    SUBSYSTEM=="drm", ENV{DEVTYPE}=="drm_minor", KERNEL=="card*", KERNELS=="0000:0f:00.0", SUBSYSTEMS=="pci", SYMLINK+="dri/amdgpu-igpu"
+  '';
+
+  systemd.user.units."plasma-kwin_wayland.service" = {
+    overrideStrategy = "asDropin";
+    text = ''
+      [Service]
+      Environment=__EGL_VENDOR_LIBRARY_FILENAMES=/run/opengl-driver/share/glvnd/egl_vendor.d/50_mesa.json
+      Environment=VK_DRIVER_FILES=/run/opengl-driver/share/vulkan/icd.d/radeon_icd.x86_64.json
+    '';
+  };
+
   environment.sessionVariables = {
+    KWIN_DRM_DEVICES = "/dev/dri/amdgpu-igpu";
+    KWIN_DRM_NO_DIRECT_SCANOUT = "1";
     NIXOS_OZONE_WL = "1";
     __GL_SHADER_DISK_CACHE_SIZE = "10737418240";
   };

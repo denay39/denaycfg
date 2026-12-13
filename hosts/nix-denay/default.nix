@@ -15,6 +15,7 @@
     ./modules/system/flatpak.nix
     ./modules/system/networking.nix
     ./modules/system/applications.nix
+    ./modules/system/vm.nix
     ./modules/system/anticheat.nix
     ./modules/system/locale.nix
   ];
