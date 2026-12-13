@@ -20,6 +20,8 @@
     "rd.systemd.show_status=auto"
     "amd_iommu=force_isolation"
     "amd_pstate=active"
+    "amdgpu.sg_display=0"
+    "amdgpu.dcdebugmask=0x410"
     "split_lock_detect=off"
     "vsyscall=none"
     "slab_nomerge"
