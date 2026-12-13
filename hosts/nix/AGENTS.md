@@ -13,7 +13,7 @@ Machine-specific `x86_64-linux` desktop (Ryzen 9 9950X3D, RTX 3090, MSI X870 Gam
 
 - Keep exactly one `cryptroot` LUKS mapping (backs `/persist`, tmpfs `/` via `impermanence.nix`); preserve USB/HID, passphrase slots, and password fallback; never add `headless`.
 - `sudo`, `sudo-i`, and `greetd` (`pam://nix`, backing file `/persist/etc/u2f-mappings`) require `sufficient` `pam_u2f` with integer `=0` args (Nix omits boolean `false`) plus password/account/session checks; never use global U2F, `NOPASSWD`, `nouserok`, or `alwaysok`. Keep `greetd`'s explicit rule before `login` (`useDefaultRules = false`) and never restart `greetd` to test login.
-- Desktop boots CachyOS-signed `linux-cachyos-eac` + signed `systemd-boot` via `nix-cachyos-kernel`'s `cachyos-eac` module (`modules/system/anticheat.nix`, pinned overlay without `follows`, inheriting `pkgs.linuxPackages.cpupower`). Never `sbctl`-sign, patch, rebuild, or UKI-wrap them, and never enable unsigned out-of-tree modules (`v4l2loopback`). Stage kernel/NVIDIA changes with `nh os boot`.
+- Desktop boots CachyOS-signed `linux-cachyos-eac` + signed `systemd-boot` via `nix-cachyos-kernel`'s `cachyos-eac` module (`modules/system/anticheat.nix`, pinned overlay without `follows`, inheriting `pkgs.linuxPackages.cpupower` and pinning `boot.initrd.systemd.package = pkgs.systemd` so initrd `dlopen` libs match host `pkgs`). Never `sbctl`-sign, patch, rebuild, or UKI-wrap them, and never enable unsigned out-of-tree modules (`v4l2loopback`). Stage kernel/NVIDIA changes with `nh os boot`.
 
 ## System and networking ([docs/reference/services-performance.md](../../docs/reference/services-performance.md))
 

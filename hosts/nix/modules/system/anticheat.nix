@@ -27,6 +27,7 @@ in
   boot.kernelPackages = lib.mkForce (pkgs.cachyosKernels.linuxPackages-cachyos-eac.extend (_: _: {
     inherit (pkgs.linuxPackages) cpupower;
   }));
+  boot.initrd.systemd.package = pkgs.systemd;
 
   boot.loader.systemd-boot.extraInstallCommands = with pkgs; ''
     ca=${eacCaDer}
