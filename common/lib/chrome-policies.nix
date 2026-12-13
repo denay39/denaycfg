@@ -44,11 +44,11 @@ in
     SearchSuggestEnabled = false;
     DefaultSearchProviderName = "Google";
     RemoteDebuggingAllowed = false;
-    DefaultWebUsbGuardSetting = 2;
-    DefaultSerialGuardSetting = 2;
-    DefaultWebHidGuardSetting = 2;
     DefaultWebBluetoothGuardSetting = 2;
-    WebHidAskForUrls = [ "https://wootility.io" ];
+    WebHidAskForUrls = [
+      "https://wootility.io"
+      "https://control.openmouse.app"
+    ];
     ExtensionSettings = {
       "*".installation_mode = "blocked";
       ddkjiahejlhfcafbddmgiahcphecmpfh = {

@@ -7,7 +7,7 @@
       main = {
         shell = "fish";
         title = "foot";
-        font = "DepartureMono Nerd Font:size=20";
+        font = "DepartureMono Nerd Font:size=16";
         letter-spacing = 0;
         dpi-aware = "no";
         pad = "25x25";

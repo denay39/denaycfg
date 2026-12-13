@@ -327,7 +327,18 @@ in
       };
 
       fish_greeting = ''
-        fastfetch --key-padding-left 5
+        set -l size (stty size 2>/dev/null)
+        if test "$size" = "0 0"
+          for _ in (seq 10)
+            sleep 0.01
+            set size (stty size 2>/dev/null)
+            test "$size" != "0 0"; and break
+          end
+        end
+        set -l dims (string split ' ' -- "$size")
+        if test (count $dims) -eq 2; and test "$dims[2]" -ge 72 -a "$dims[1]" -ge 12
+          fastfetch --key-padding-left 5
+        end
       '';
     } // lib.optionalAttrs (!isServer) {
       deploy-server = {

@@ -41,6 +41,11 @@
       SUBSYSTEM=="usb", ATTR{idVendor}=="0ac3", TAG+="uaccess"
     '')
 
+    (pkgs.writeTextDir "lib/udev/rules.d/70-mice.rules" ''
+      KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", TAG+="uaccess"
+      KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", TAG+="uaccess"
+    '')
+
     (pkgs.writeTextDir "lib/udev/rules.d/40-streamdeck.rules"
       (lib.concatMapStrings (pid: ''
         SUBSYSTEM=="usb", ATTRS{idVendor}=="0fd9", ATTRS{idProduct}=="${pid}", MODE="0660", TAG+="uaccess"

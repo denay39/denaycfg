@@ -351,4 +351,6 @@ rules:
   - DOMAIN-SUFFIX,tokyotosho.info,REJECT
   - DOMAIN-SUFFIX,openmouse.app,PROXY
   - DOMAIN-SUFFIX,openmouse.app,REJECT
+  - DOMAIN-SUFFIX,discord.com,PROXY
+  - DOMAIN-SUFFIX,discord.com,REJECT
   - MATCH,DIRECT

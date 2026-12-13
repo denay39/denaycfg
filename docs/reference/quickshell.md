@@ -4,7 +4,7 @@ Sources: `hosts/nix/dotfiles/ricing/quickshell/`, `hosts/nix/modules/home/{quick
 
 ## Deployment, IPC, and API boundaries
 
-- `quickshell.nix` deploys QML + bundled licenses to the Nix store with the same store path in `Unit.X-Restart-Triggers`, runs config `expressive` at 120% Qt scale (shell-spawned commands strip Qt scale override), and puts `/run/wrappers/bin` first on `PATH` (so launched tools like `sudo waydroid-nvidia-setup` and `nh` resolve setuid wrappers before `/run/current-system/sw/bin`) alongside `desktop-apps.py` + `foot.desktop` XDG terminal.
+- `quickshell.nix` deploys QML + bundled licenses to the Nix store with the same store path in `Unit.X-Restart-Triggers`, runs config `expressive` at native compositor scale, and puts `/run/wrappers/bin` first on `PATH` (so launched tools like `sudo waydroid-nvidia-setup` and `nh` resolve setuid wrappers before `/run/current-system/sw/bin`) alongside `desktop-apps.py` + `foot.desktop` XDG terminal.
 - `GlobalShortcut` delivers launcher (bare Meta release), Settings (Meta+Alt release), Sound, VPN, and emoji shortcuts; `desktop` IPC exposes `toggle`, `wallpaper`, `close`, `dismissAll`, `dnd`, `hide`, `reveal`, `status` (never name an IPC method `show` — CLI reserves it). Always pass external args as argv arrays, never interpolated shell strings.
 - Inspect pinned `.qmltypes` rather than older upstream examples:
   - `workspace.activate()` works with Lua Hyprland; `Hyprland.dispatch()` requires `hl.dsp.*`.
@@ -14,6 +14,7 @@ Sources: `hosts/nix/dotfiles/ricing/quickshell/`, `hosts/nix/modules/home/{quick
   - Notifications: set `tracked = true`, hold history/images with `RetainableLock`, treat D-Bus timeouts as ms (ignoring misleading upstream header comment); identical payloads emit no update signal. `NotificationPanel.Card` stays borderless except on critical urgency, clips app icons and previews with direct `ClippingRectangle` items carrying explicit `Layout.preferredWidth`/`Layout.preferredHeight` (avoiding `Loader` `0×0` layout lock on async image decodes; `64×64` right-side thumbnail on toasts, full-width banner in inbox, bare `/` paths normalized to `file://`), pauses toast expiration on pointer hover (`entry.setHeld`), and escapes body HTML before restoring only safe inline `<b>`/`<i>`/`<u>` tags for `Text.StyledText`.
   - QML JS lacks `flatMap` and object spread. A Quickshell `Process` that fails to start becomes stopped without emitting `exited`.
   - **Quickshell 0.3.2 `ScriptModel` crash**: launcher grid must use a plain array model because score-reordering moves crash `ScriptModel`'s delegate model; keep `ScriptModel` only for order-preserving lists (workspaces, notifications).
+  - **Qt 6.12 fractional-scale `updatePixelRatioHelper` crash**: never bind `layer.enabled` to `Image.status` (or `visible` derived from it) on `MultiEffect` wrappers; DPR updates reload `Image` synchronously mid-walk and toggling `layer.enabled` frees the layer item underneath `QQuickWindow::physicalDpiChanged()`, segfaulting. Keep `layer.enabled: true` constant and toggle `visible` only.
 
 ## Focus, motion, and shared controls
 

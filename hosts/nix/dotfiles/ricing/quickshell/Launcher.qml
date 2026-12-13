@@ -756,7 +756,7 @@ PanelWindow {
                                     Item {
                                         anchors.fill: parent
                                         visible: appIcon.status === Image.Ready
-                                        layer.enabled: visible
+                                        layer.enabled: true
                                         layer.effect: MultiEffect {
                                             colorization: 1
                                             colorizationColor: tile.checked ? Theme.textOnSecondaryContainer : Theme.primary

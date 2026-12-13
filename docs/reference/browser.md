@@ -9,7 +9,7 @@ Sources: `common/lib/chrome-policies.nix`, `hosts/nix/modules/system/application
   - `AutofillSettings` blocks payment methods while leaving `AutofillAddressEnabled` off (keeping general form autocomplete).
   - `SavingBrowserHistoryDisabled` (also disables tab sync).
   - `RemoteDebuggingAllowed = false` (applies even to disposable profiles).
-  - `Default{WebUsb,Serial,WebHid,WebBluetooth}GuardSetting = 2` with WebHID exception for `https://wootility.io`.
+  - `DefaultWebBluetoothGuardSetting = 2`, plus `WebHidAskForUrls` exceptions for `https://wootility.io` and `https://control.openmouse.app` (`Default{WebHid,WebUsb,Serial}GuardSetting` cannot be recommended in Chromium, so they stay out of mandatory policies and rely on the user-changeable `chrome-profile.nix` seed).
   - `ExtensionSettings."*"` blocks all extensions except uBlock Origin Lite (`ddkjiahejlhfcafbddmgiahcphecmpfh`, `normal_installed` + managed storage `defaultFiltering = "complete"`, `annoyances-*`, `rus-0`, `rus-1`) and Bitwarden (`nngceckbapebfimnlniiiahkandclblb`, `allowed`). On macOS, the profile seed also drops `External Extensions/<id>.json` for first-run bootstrap before profile installation.
   - `NewTabPageLocation` serves a Nix-store solid-black HTML page.
 
