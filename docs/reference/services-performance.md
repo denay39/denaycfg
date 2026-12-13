@@ -18,7 +18,7 @@ Sources: `hosts/nix-denay/{boot,hardware-policy,storage}.nix`, `hosts/nix-denay/
 - `gaming.nix` uses `ananicy-cpp` + CachyOS rules (priority ≠ CPU affinity). No `sched_ext` daemon.
 - Default `libc` allocator stays active (hardened-malloc preload breaks Chromium/CEF apps such as Spotify).
 - Monitors plug into the motherboard: `boot.initrd.kernelModules` loads `amdgpu` early, `hardware-policy.nix` sets `services.xserver.videoDrivers = [ "amdgpu" "nvidia" ]`, `services.switcherooControl`, and `nvidia-offload` for RTX 3070 offload with a 10 GiB shader cache (`__GL_SHADER_DISK_CACHE_SIZE` in `session.nix`). Do not set global `LIBVA_DRIVER_NAME=nvidia`.
-- Kernel uses `pkgs.cachyosKernels.linuxPackages-cachyos-latest-lto` from `nix-cachyos-kernel` (`release` branch, cached at `https://cache.lantian.pub/lantian`).
+- Kernel uses CachyOS-signed `pkgs.cachyosKernels.linuxPackages-cachyos-eac` (via `hosts/nix-denay/modules/system/anticheat.nix`, `nix-cachyos-kernel` `release` branch, cached at `https://cache.lantian.pub/lantian`) with `amd_iommu=force_isolation` alongside `iommu.passthrough=0`.
 
 ## systemd unit rules
 

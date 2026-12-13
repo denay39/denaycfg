@@ -1,4 +1,4 @@
-{ config, pkgs, lib, ... }:
+{ pkgs, lib, ... }:
 
 {
   powerManagement.cpuFreqGovernor = "powersave";
@@ -20,7 +20,6 @@
     open = true;
     nvidiaSettings = true;
     powerManagement.enable = true;
-    package = config.boot.kernelPackages.nvidiaPackages.latest;
   };
 
   services.switcherooControl.enable = true;

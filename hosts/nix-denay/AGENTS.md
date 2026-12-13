@@ -6,14 +6,15 @@ Machine-specific `x86_64-linux` desktop (Ryzen 7 9800X3D, RTX 3070 8 GB PRIME of
 
 - `default.nix` + `home.nix` — explicit system/Home Manager imports.
 - `{hardware,boot,hardware-policy,storage}.nix` — machine-specific disks, Btrfs layout, kernel/sysctl, CPU/GPU policy.
-- `modules/system/` — Nix settings, security, KDE Plasma 6/SDDM session, audio, gaming, Flatpak, networking, applications, locale.
+- `modules/system/` — Nix settings, security, KDE Plasma 6/SDDM session, audio, gaming, Flatpak, networking, applications, Easy Anti-Cheat / Secure Boot, locale.
 - Subtree rules: [modules/home/AGENTS.md](modules/home/AGENTS.md) · [pkgs/AGENTS.md](pkgs/AGENTS.md) · [common/AGENTS.md](../../common/AGENTS.md).
 
 ## Boot, storage, and auth ([docs/nix-denay-security.md](../../docs/nix-denay-security.md))
 
 - Persistent Btrfs root (`@`, `@home`, `@nix`, `@log` with `compress=zstd:1,noatime,space_cache=v2,discard=async`, `/var/log` `neededForBoot = true`, tmpfs `/tmp` at 50%), monthly `services.btrfs.autoScrub`, and `services.fstrim`.
 - `sudo` and `sudo-i` (`pam://nix-denay`, `/etc/u2f-mappings`) use `sufficient` `pam_u2f` with integer `=0` args (Nix omits boolean `false`) plus `sudo-rs` password fallback (`wheelNeedsPassword = true`). Never use global U2F, `NOPASSWD`, `nouserok`, or `alwaysok`.
-- Boots CachyOS LTO kernel (`pkgs.cachyosKernels.linuxPackages-cachyos-latest-lto`) with `systemd-boot` (`editor = false`, `configurationLimit = 10`) and open NVIDIA kernel module (`hardware.nvidia.open = true`). Keep `nix-cachyos-kernel` without `nixpkgs.follows`.
+- Boots CachyOS-signed `linux-cachyos-eac` + signed `nvidia-open` (`hardware.nvidia.open = true`; do not override `hardware.nvidia.package`) + CachyOS-signed `systemd-boot` (`editor = false`, `configurationLimit = 10`) via `cachyos-eac` and `epic-eac` modules (`anticheat.nix`). Keep `nix-cachyos-kernel` without `nixpkgs.follows`. Never `sbctl`-sign the kernel or `systemd-boot`, generate self-signed UKIs, patch the kernel, or load unsigned out-of-tree modules. Keep `amd_iommu=force_isolation` alongside `iommu.passthrough=0`.
+- `secureboot-setup` (`nix run path:/etc/nixos#secureboot-setup`) manages `/var/lib/sbctl` keys, `dbx`, and `sbctl` enrollment; never auto-delete PK, rotate keys, toggle enforcement, or reboot. Stage kernel/NVIDIA updates with `nh os boot` and reboot.
 
 ## Hardware, desktop, and services ([docs/reference/services-performance.md](../../docs/reference/services-performance.md))
 

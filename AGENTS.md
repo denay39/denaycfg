@@ -69,11 +69,11 @@ Public repo `rikkichy/denaycfg`.
 - `hosts/nix-denay/{pkgs,dotfiles}/` — host packages and assets
 - `hosts/nix-denay/{hardware,boot,hardware-policy,storage}.nix` — machine-specific desktop hardware, boot, GPU/CPU policy, and Btrfs storage
 - `common/{modules,pkgs,dotfiles}/` — shared policy, packages, assets
-- `install.nix`, `recover-mount.nix`, `scripts/` — guided Btrfs installer and non-erasing recovery mounter
+- `install.nix`, `recover-mount.nix`, `secureboot-setup.nix`, `scripts/` — guided Btrfs installer, non-erasing recovery mounter, and desktop Secure Boot helper
 
 ## Docs
 
 - [docs/install.md](docs/install.md) — Linux installer, offline recovery, checkout adoption
 - [docs/nix-denay.md](docs/nix-denay.md) — Desktop apps, hardware, display, audio, rebuilds, subsystem index
-- [docs/nix-denay-security.md](docs/nix-denay-security.md) — Bootloader, sudo U2F, YubiKey udev/polkit
+- [docs/nix-denay-security.md](docs/nix-denay-security.md) — Bootloader, Secure Boot, EAC, sudo U2F, YubiKey udev/polkit
 - [docs/shared.md](docs/shared.md) — Rebuild commands, shell, SSH, CI, packages

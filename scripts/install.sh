@@ -25,7 +25,7 @@ usage() {
 Usage: nixcfg-install [--help | --list-disks | --plan] [REPOSITORY]
 
 Interactively install nix-denay from an x86_64 UEFI NixOS live ISO with
-networking and a root terminal:
+Secure Boot disabled, networking, and a root terminal:
   sudo nix --extra-experimental-features 'nix-command flakes' run github:rikkichy/denaycfg#install
 or from a local checkout:
   sudo nix --extra-experimental-features 'nix-command flakes' run path:.#install
@@ -58,10 +58,12 @@ snapshot local checkout) -> evaluate nix-denay build plan
 Btrfs (nixos) with @, @home, @nix, @log subvolumes -> mount target filesystems
 -> copy repository to /mnt/etc/nixos -> generate hosts/nix-denay/hardware.nix
 -> verify evaluated Btrfs + ESP UUIDs and Btrfs mount options
--> nixos-install --no-root-passwd -> chown /etc/nixos to denay:users
--> set nonempty root and denay passwords -> optional YubiKey sudo enrollment
-(with retry/skip and optional backup key) -> clean installer workspace on
-success, retain mounted system and recovery shell; NEVER auto-reboot.
+-> nixos-install --no-root-passwd -> sbverify CachyOS-signed systemd-boot
+-> chown /etc/nixos to denay:users -> set nonempty root and denay passwords
+-> optional YubiKey sudo enrollment (with retry/skip and optional backup key)
+-> clean installer workspace on success, retain mounted system and recovery
+shell; NEVER auto-reboot. Run nix run path:/etc/nixos#secureboot-setup after
+boot to enroll Secure Boot keys.
 
 A build plan is not a completed build or a boot/authentication test. Network,
 build, hardware, or token failures can still require recovery after erase.
@@ -377,7 +379,7 @@ verify_boot_devices() {
 }
 
 main() {
-  local mode=install selection identity current seq esp row password_status
+  local mode=install selection identity current seq esp row password_status eac_ca efi
   local -a nixcmd=(nix --extra-experimental-features 'nix-command flakes')
   source=""
   if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; return; fi
@@ -457,6 +459,12 @@ main() {
   install -m 0644 "$work/hardware.nix" "/mnt/etc/nixos/hosts/$host/hardware.nix"
   verify_boot_devices
   nixos-install --root /mnt --flake "path:/mnt/etc/nixos#$host" --no-update-lock-file --no-root-passwd
+  eac_ca=$("${nixcmd[@]}" eval --raw --no-update-lock-file \
+    "path:/mnt/etc/nixos#nixosConfigurations.$host.pkgs.cachyosKernels.cachyos-eac-signing-key")/cachyos-eac-ca.crt
+  for efi in /mnt/boot/EFI/systemd/systemd-bootx64.efi /mnt/boot/EFI/BOOT/BOOTX64.EFI; do
+    sbverify --cert "/mnt$eac_ca" "$efi" ||
+      fail "Installed systemd-boot signature ($efi) does not verify against the CachyOS EAC CA certificate; do not reboot."
+  done
   nixos-enter --root /mnt -c 'chown -R denay:users /etc/nixos'
   printf '\nSet a nonempty ROOT recovery password:\n'
   nixos-enter --root /mnt -c 'passwd root'
@@ -477,6 +485,8 @@ Generated hosts/nix-denay/hardware.nix remains uncommitted; commit or preserve i
 After reboot, test sudo and sudo -i with fresh sudo -k before each check
 (YubiKey touch, password fallback without YubiKey, and wrong password rejection).
 To enroll or add a backup YubiKey later, run: sudo yubikey-tool add-sudo
+To enroll Secure Boot keys and enable Secure Boot after boot, run:
+  nix run path:/etc/nixos#secureboot-setup
 DONE
 }
 

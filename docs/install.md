@@ -4,7 +4,7 @@ Applies to x86_64 NixOS host `nix-denay` (user `denay`). Fresh installation eras
 
 ## Guided installer (`install.nix`, `scripts/install.sh`)
 
-Run from a networked x86_64 UEFI NixOS live ISO directly from GitHub:
+Run from a networked x86_64 UEFI NixOS live ISO with Secure Boot disabled directly from GitHub:
 
 ```sh
 sudo nix --extra-experimental-features 'nix-command flakes' run github:rikkichy/denaycfg#install
@@ -23,9 +23,9 @@ What the installer enforces:
 - Locks the target disk with `flock` and rechecks identity and `diskseq` after `ERASE` confirmation.
 - Creates GPT with a 2 GiB FAT32 ESP (`BOOT`, mounted at `/boot` with `fmask=0077,dmask=0077`) and a Btrfs root partition (`nixos`) with subvolumes `@` (`/`), `@home` (`/home`), `@nix` (`/nix`), and `@log` (`/var/log`) mounted with `compress=zstd:1,noatime,space_cache=v2,discard=async`.
 - Prepares an independent `denay`-owned Git checkout in `/mnt/etc/nixos` tracking `https://github.com/rikkichy/denaycfg.git` `origin/main` (cloning directly when run without a local checkout, or snapshotting a local checkout while preserving tracked/nonignored edits and marking new files intent-to-add).
-- Generates `hosts/nix-denay/hardware.nix` via `nixos-generate-config` after `udevadm trigger --action=change --settle`, and validates evaluated Btrfs + ESP UUIDs, subvolume mounts, and Btrfs mount options against live `blkid` before running `nixos-install --root /mnt --flake path:/mnt/etc/nixos#nix-denay --no-update-lock-file --no-root-passwd`.
+- Generates `hosts/nix-denay/hardware.nix` via `nixos-generate-config` after `udevadm trigger --action=change --settle`, and validates evaluated Btrfs + ESP UUIDs, subvolume mounts, and Btrfs mount options against live `blkid` before running `nixos-install --root /mnt --flake path:/mnt/etc/nixos#nix-denay --no-update-lock-file --no-root-passwd`. After `nixos-install`, verifies `/mnt/boot/EFI/systemd/systemd-bootx64.efi` and `/mnt/boot/EFI/BOOT/BOOTX64.EFI` with `sbverify` against `cachyos-eac-ca.crt`.
 - Sets nonempty `root` and `denay` passwords, then offers optional YubiKey sudo enrollment (`pamu2fcfg --username=denay --origin=pam://nix-denay --appid=pam://nix-denay` into `/mnt/etc/u2f-mappings` `root:root 0600`) with retry/skip fallback and an optional backup YubiKey prompt.
-- Removes its private `/run/nixcfg-install.*` workspace on clean exit-0 success and retains it on failure; never auto-reboots; never rerun after a post-erase failure (keep `/mnt` and the recovery shell).
+- Removes its private `/run/nixcfg-install.*` workspace on clean exit-0 success and retains it on failure; never auto-reboots; never rerun after a post-erase failure (keep `/mnt` and the recovery shell). After first boot, run `nix run path:/etc/nixos#secureboot-setup` to enroll Secure Boot keys and enable Secure Boot (see [nix-denay-security.md](nix-denay-security.md)).
 
 ## Offline recovery (`recover-mount.nix`, `scripts/recover-mount.sh`)
 

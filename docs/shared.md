@@ -21,6 +21,6 @@ Pass `--no-update-lock-file` to prevent implicit pin updates, or `path:/etc/nixo
 
 ## CI and automated updates (`.github/`, `renovate.json`)
 
-- `.github/workflows/ci.yml` (read-only permissions, pinned Action SHAs) evaluates `nixosConfigurations.nix-denay.config.system.build.toplevel.drvPath` and builds `checks.x86_64-linux.{install,recover-mount,filen,yubikey-tool,tg-ws-proxy,strata,openbot}` on pushes to `main` and PRs.
+- `.github/workflows/ci.yml` (read-only permissions, pinned Action SHAs) evaluates `nixosConfigurations.nix-denay.config.system.build.toplevel.drvPath` and builds `checks.x86_64-linux.{install,recover-mount,secureboot-setup,filen,yubikey-tool,tg-ws-proxy,strata,openbot}` on pushes to `main` and PRs.
 - `renovate.json` runs daily (`* 0-5 * * *`, `automerge = false`) for `nix` (`flake.lock`) and grouped `github-actions` (pinned SHAs, 7-day cooldown).
 - `.github/workflows/update-pkgs.yml` + `.github/scripts/update-pkgs.py` run daily to open/update one PR (`chore/update-packages`, manual merge) for `filen`, `strata`, and `openbot` (building `.#checks.x86_64-linux.{filen,strata,openbot}` so `disable-analytics.mjs` is verified on every OpenBot release).

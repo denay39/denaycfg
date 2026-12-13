@@ -1,15 +1,13 @@
 { pkgs, ... }:
 
 {
-  boot.kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-latest-lto;
-
   boot.loader.timeout = 1;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.systemd-boot = {
-    enable = true;
     configurationLimit = 10;
     editor = false;
   };
+  environment.systemPackages = [ pkgs.sbctl ];
 
   boot.consoleLogLevel = 3;
   boot.initrd.kernelModules = [ "amdgpu" ];
@@ -20,6 +18,7 @@
     "fbcon=nodefer"
     "rd.udev.log_level=3"
     "rd.systemd.show_status=auto"
+    "amd_iommu=force_isolation"
     "amd_pstate=active"
     "split_lock_detect=off"
     "vsyscall=none"

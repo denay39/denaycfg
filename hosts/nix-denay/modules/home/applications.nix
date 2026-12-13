@@ -132,6 +132,10 @@ in
           ${pkgs.libnotify}/bin/notify-send -u critical -a Storage -i drive-harddisk-symbolic \
             "Btrfs scrub failure" "Inspect failed units: systemctl --failed" || true
         fi
+        if ${pkgs.systemd}/bin/systemctl is-failed --quiet sbctl-cert-expiry-check.service; then
+          ${pkgs.libnotify}/bin/notify-send -u critical -a Security -i dialog-warning-symbolic \
+            "Secure Boot certificate expiring soon" "Inspect with: nix run path:/etc/nixos#secureboot-setup -- --status" || true
+        fi
       '');
       Slice = "session.slice";
     };

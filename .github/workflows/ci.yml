@@ -36,6 +36,7 @@ jobs:
           nix build --no-link --no-update-lock-file \
             .#checks.x86_64-linux.install \
             .#checks.x86_64-linux.recover-mount \
+            .#checks.x86_64-linux.secureboot-setup \
             .#checks.x86_64-linux.filen \
             .#checks.x86_64-linux.yubikey-tool \
             .#checks.x86_64-linux.tg-ws-proxy \
