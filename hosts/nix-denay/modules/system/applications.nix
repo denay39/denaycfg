@@ -37,7 +37,6 @@
     nvtop
     yt-dlp
     playerctl
-    tg-ws-proxy
     trash-cli
   ];
 

@@ -9,11 +9,6 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-
-    tg-ws-proxy = {
-      url = "github:Flowseal/tg-ws-proxy";
-      flake = false;
-    };
   };
 
   outputs =
@@ -28,7 +23,7 @@
         extraSpecialArgs = { inherit inputs nixcfgPath; };
       };
 
-      overlay = import ./hosts/nix-denay/pkgs/overlay.nix { inherit inputs; };
+      overlay = import ./hosts/nix-denay/pkgs/overlay.nix;
     in
     {
       packages.${system} = {
@@ -54,7 +49,6 @@
           hostName = "nix-denay";
           userName = "denay";
         };
-        tg-ws-proxy = self.nixosConfigurations.nix-denay.pkgs.tg-ws-proxy;
         strata = self.nixosConfigurations.nix-denay.pkgs.strata;
         openbot = self.nixosConfigurations.nix-denay.pkgs.openbot;
       };

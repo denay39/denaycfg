@@ -20,7 +20,7 @@ Related: [nix-denay-security.md](nix-denay-security.md) · [install.md](install.
 
 ## Applications, networking, and services
 
-- **Networking & VPN** (`hosts/nix-denay/modules/system/networking.nix`, `common/modules/nixos-networking.nix`, `hosts/nix-denay/modules/home/applications.nix`): NetworkManager, Avahi mDNS, IPv6 and ModemManager disabled, `services.mullvad-vpn` (`gui.enable = true`), Telegram Desktop + user service `tg-ws-proxy` (`127.0.0.1:1443`, generating a 16-byte hex secret in `$STATE_DIRECTORY/secret`).
+- **Networking & VPN** (`hosts/nix-denay/modules/system/networking.nix`, `common/modules/nixos-networking.nix`): NetworkManager, Avahi mDNS, IPv6 and ModemManager disabled, `services.mullvad-vpn` (`gui.enable = true`).
 - **Applications & packaging quirks** (`hosts/nix-denay/modules/system/applications.nix`, `hosts/nix-denay/pkgs/`):
   - `brave-origin` (`plasmaSupport = true`) is the default browser (`xdg.mimeApps`).
   - `antigravity-hub` GUI and `antigravity-cli`, stock `spotify`, `discord` (`disableUpdater: true` + `localModulesRoot`), `strata`, `openbot` (`disable-analytics.mjs`), `filen`, `veracrypt` (app only), `cryptomator`, `google-drive-ocamlfuse` + KDE `kio-gdrive`/`kaccounts-integration`/`kaccounts-providers`, stock `virtualisation.waydroid`.

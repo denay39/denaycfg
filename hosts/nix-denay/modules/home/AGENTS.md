@@ -4,7 +4,7 @@ Owns host `nix-denay` user integrations for `denay`. References: [docs/nix-denay
 
 ## Application state
 
-- `applications.nix` owns MIME defaults (`brave-origin.desktop`, `mpv.desktop`, `osu!.desktop`), absent-only osu!/Audacity seeds, `mpris-proxy`, `tg-ws-proxy`, `notify-failure@`, `trash-empty`, `session-health-check` (alerts on failed `btrfs-scrub@*`), and passive `fwupd-check`.
+- `applications.nix` owns MIME defaults (`brave-origin.desktop`, `mpv.desktop`, `osu!.desktop`), absent-only osu!/Audacity seeds, `mpris-proxy`, `notify-failure@`, `trash-empty`, `session-health-check` (alerts on failed `btrfs-scrub@*` and `sbctl-cert-expiry-check`), and passive `fwupd-check`.
 - Keep app-owned writable configs (`osu!` `game.ini`/`input.json`, `Audacity4.ini`) absent-only, never store symlinks; never seed `framework.ini`, `client.realm`, cookies, or credentials.
 - Keep OpenDeck profile JSON GUI-owned and preserve its `opendeck-discord-ipc` socket-proxy grant ([opendeck reference](../../../../docs/reference/opendeck.md)).
 

@@ -1,10 +1,4 @@
-{ inputs }:
-
 final: prev: {
-  tg-ws-proxy = final.callPackage ../../../common/pkgs/tg-ws-proxy.nix {
-    src = inputs.tg-ws-proxy;
-  };
-
   strata = final.callPackage ./strata.nix { };
   openbot = final.callPackage ./openbot.nix { };
   discord = prev.discord.override {
