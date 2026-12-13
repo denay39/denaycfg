@@ -1,36 +1,9 @@
 {
   lib,
   pkgs,
-  osConfig,
-  nixcfgPath,
   ...
 }:
 let
-  isServer = osConfig.networking.hostName == "nixos-server";
-  isDesktop = osConfig.networking.hostName == "nix";
-  isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
-  nhAbbrs =
-    if isDarwin then
-      {
-        ns = "nh darwin switch";
-        nb = "nh darwin build";
-        nu = "nh darwin switch --update";
-        nc = "nh clean all --keep 5 --keep-since 14d --ask";
-      }
-    else if isDesktop then
-      {
-        ns = "nh os switch";
-        nb = "nh os boot";
-        nu = "nh os boot --update";
-        nc = "nh clean all --keep 5 --keep-since 14d --ask";
-      }
-    else
-      {
-        ns = "nh os switch";
-        nb = "nh os boot";
-        nu = "nh os switch --update";
-        nc = "nh clean all --keep 5 --keep-since 14d --ask";
-      };
   starshipSettings = builtins.fromTOML (builtins.readFile ../dotfiles/starship.toml);
   sovietPrompt = (pkgs.formats.toml { }).generate "starship-soviet.toml" (
     lib.recursiveUpdate starshipSettings {
@@ -187,7 +160,10 @@ let
 in
 
 {
-  imports = [ ./omp.nix ];
+  home.sessionVariables = {
+    EDITOR = "micro";
+    VISUAL = "micro";
+  };
 
   home.packages = with pkgs; [
     age
@@ -204,12 +180,10 @@ in
     fastfetch
     file
     unzip
-  ] ++ lib.optionals (!isServer) [
-    pkgs.matugen
-    pkgs.nerd-fonts.departure-mono
+    nerd-fonts.departure-mono
   ];
 
-  fonts.fontconfig.enable = pkgs.stdenv.hostPlatform.isLinux && !isServer;
+  fonts.fontconfig.enable = true;
 
   programs.direnv = {
     enable = true;
@@ -252,7 +226,11 @@ in
       ll = "ls -l";
       la = "ls -a";
       lla = "ls -la";
-    } // nhAbbrs;
+      ns = "nh os switch";
+      nb = "nh os boot";
+      nu = "nh os boot --update";
+      nc = "nh clean all --keep 5 --keep-since 14d --ask";
+    };
     shellAliases = {
       ls = "eza --icons --group-directories-first -1";
       har = "agy --dangerously-skip-permissions";
@@ -340,29 +318,6 @@ in
           fastfetch --key-padding-left 5
         end
       '';
-    } // lib.optionalAttrs (!isServer) {
-      deploy-server = {
-        description = "Pull and switch nixos-server if its checkout is clean";
-        body = ''
-          set -l target srv
-          if test (count $argv) -gt 0
-            set target $argv[1]
-          end
-          set -l dirty (ssh $target -- git -C ${nixcfgPath} status --porcelain | string collect)
-          or return $status
-          if test -n "$dirty"
-            printf 'Refusing deploy: %s on %s has uncommitted changes:\n%s\n' ${nixcfgPath} "$target" "$dirty" >&2
-            return 1
-          end
-          ssh -t $target -- "git -C ${nixcfgPath} pull --ff-only && nh os switch"
-        '';
-      };
-      jfdl = {
-        description = "Queue an anime or tv magnet on nixos-server via qBittorrent";
-        body = ''
-          ssh srv -- jfdl (string escape --style=script -- $argv)
-        '';
-      };
     };
   };
 

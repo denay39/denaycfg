@@ -1,14 +1,12 @@
 { writeShellApplication, nix, nixos-install-tools, git, jq, util-linux, parted
-, dosfstools, xfsprogs, cryptsetup, systemd, pam_u2f, coreutils, findutils, gnutar
-, openssl, sbsigntool
+, dosfstools, btrfs-progs, systemd, pam_u2f, coreutils, findutils, gnutar
+, flakeSource ? null
 }:
 writeShellApplication {
   name = "nixcfg-install";
   runtimeInputs = [
-    nix nixos-install-tools git jq util-linux parted dosfstools xfsprogs
-    cryptsetup systemd pam_u2f coreutils findutils gnutar openssl sbsigntool
+    nix nixos-install-tools git jq util-linux parted dosfstools btrfs-progs
+    systemd pam_u2f coreutils findutils gnutar
   ];
-  text = ''
-    export NIXCFG_CRYPTSETUP_PLUGINS=${systemd}/lib/cryptsetup
-  '' + builtins.readFile ./scripts/lib.sh + builtins.readFile ./scripts/install.sh;
+  text = builtins.readFile ./scripts/lib.sh + builtins.readFile ./scripts/install.sh;
 }

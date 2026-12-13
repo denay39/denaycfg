@@ -1,0 +1,40 @@
+# nix-denay — Desktop Linux
+
+Host `nix-denay`: Ryzen 7 9800X3D, RTX 3070 8 GB (PRIME offload; displays on motherboard `amdgpu`), persistent Btrfs storage, KDE Plasma 6, user `denay`, checkout `/etc/nixos`.
+Related: [nix-denay-security.md](nix-denay-security.md) · [install.md](install.md) · [shared.md](shared.md).
+
+## Rebuilds and caches (`hosts/nix-denay/modules/system/nix.nix`)
+
+- Substituters: `https://mirror.yandex.ru/nixos?priority=39` (`cache.nixos.org-1` key), official cache (40), and `https://cache.lantian.pub/lantian` (for `nix-cachyos-kernel`'s `linuxPackages-cachyos-latest-lto`). Keep `nix-cachyos-kernel` without `nixpkgs.follows`.
+- `max-jobs = 4`, `cores = 16`, `download-buffer-size = 256 MiB`, `stalled-download-timeout = 20`, batch CPU / idle I/O daemon scheduling, `fsync-store-paths = true`, `auto-optimise-store = false`, weekly GC (`--delete-older-than 30d`).
+- Everyday switch: `nh os switch` (`ns`). Stage kernel/NVIDIA updates for next boot: `nh os boot` (`nb`).
+- Prebuild without local compilation: `nh os build path:/etc/nixos --hostname nix-denay --no-update-lock-file --max-jobs 0 --out-link ~/.local/state/nixcfg-next`.
+- `nh` reads tracked/intent-to-add files in Git; new source files need `git add -N` (or `path:/etc/nixos`).
+
+## Hardware, GPU, display, and audio
+
+- **CPU/kernel** (`hosts/nix-denay/{boot,hardware-policy}.nix`, [reference/services-performance.md](reference/services-performance.md)): CachyOS LTO kernel (`linuxPackages-cachyos-latest-lto`), `amd_pstate=active` with `powersave` governor + `performance` EPP, `ananicy-cpp` with CachyOS rules, `ntsync` loaded in `gaming.nix`.
+- **GPU / PRIME offload** (`hosts/nix-denay/{boot,hardware-policy}.nix`, `session.nix`): displays plug into the motherboard (`amdgpu` early KMS in `boot.initrd.kernelModules`, `services.xserver.videoDrivers = [ "amdgpu" "nvidia" ]`). RTX 3070 uses the open NVIDIA kernel module (`hardware.nvidia.open = true`, `modesetting.enable = true`, `powerManagement.enable = true`, `nvidiaPackages.latest`) via `services.switcherooControl` and the `nvidia-offload` wrapper (`__NV_PRIME_RENDER_OFFLOAD=1`, `__GLX_VENDOR_LIBRARY_NAME=nvidia`, `__VK_LAYER_NV_optimus=NVIDIA_only`). Global `LIBVA_DRIVER_NAME=nvidia` stays unset so `amdgpu` display decode is undisturbed.
+- **Desktop & monitors** (`hosts/nix-denay/modules/system/session.nix`, `hosts/nix-denay/modules/home/monitors.nix`): minimal KDE Plasma 6 (`excludePackages` omits Discover, Elisa, KHelpCenter, KRdp, virtual keyboards, browser integration, extra wallpapers; `kde-pim`/`orca`/`speechd`/`geoclue2` disabled) with SDDM Wayland (`kwin`) autologin for `denay`, `ter-k16n` console font, and no forced 1.25 scaling. One-time first-login `kde-display-init` (`kscreen-doctor`, gated by `~/.local/state/nixcfg/display-initialized`) configures the connected DP display at `1920x1080@240` (scale `1`, primary, `0,0`) and HDMI LG TV at `1920x1080@60`/preferred (scale `1`, `1920,0`).
+- **Audio** (`hosts/nix-denay/modules/system/audio.nix`): Focusrite Scarlett 2i2 3rd Gen with `alsa-scarlett-gui` and WirePlumber non-suspend rule (`session.suspend-timeout-seconds = 0` on `alsa_(output|input).usb-Focusrite_Scarlett_2i2_USB.*`). PipeWire runs `256` default quantum (`64`–`2048` bounds, `44.1`/`48`/`96 kHz` allowed rates).
+
+## Applications, networking, and services
+
+- **Networking & VPN** (`hosts/nix-denay/modules/system/networking.nix`, `common/modules/nixos-networking.nix`, `hosts/nix-denay/modules/home/applications.nix`): NetworkManager, Avahi mDNS, IPv6 and ModemManager disabled, `services.mullvad-vpn` (`gui.enable = true`), Telegram Desktop + user service `tg-ws-proxy` (`127.0.0.1:1443`, generating a 16-byte hex secret in `$STATE_DIRECTORY/secret`).
+- **Applications & packaging quirks** (`hosts/nix-denay/modules/system/applications.nix`, `hosts/nix-denay/pkgs/`):
+  - `brave-origin` (`plasmaSupport = true`) is the default browser (`xdg.mimeApps`).
+  - `antigravity-hub` GUI and `antigravity-cli`, stock `spotify`, `discord` (`disableUpdater: true` + `localModulesRoot`), `strata`, `openbot` (`disable-analytics.mjs`), `filen`, `veracrypt` (app only), `cryptomator`, `google-drive-ocamlfuse` + KDE `kio-gdrive`/`kaccounts-integration`/`kaccounts-providers`, stock `virtualisation.waydroid`.
+  - `appimageTools.wrapType2`: use function form `finalAttrs.contents` in `extraInstallCommands`, never a second `appimageTools.extract`.
+  - `programs.localsend` (`openFirewall = true`): overrides wrapper `LD_LIBRARY_PATH` with `zlib` and `$out/app/localsend/lib` until fixed upstream.
+  - `programs.obs-studio`: CUDA enabled (`cudaSupport = true`) with `obs-pipewire-audio-capture`.
+  - `virtualisation.docker`: socket-activated (`enableOnBoot = false`), weekly `autoPrune`.
+- **Gaming, osu!lazer, Flatpak & OpenDeck** (`hosts/nix-denay/modules/system/{gaming,flatpak}.nix`, `hosts/nix-denay/modules/home/applications.nix`, `hosts/nix-denay/dotfiles/gaming/osu/`):
+  - Steam + gamescope + `proton-ge-bin`, Heroic, ProtonPlus, PrismLauncher, Wine, MangoHud, GameMode (`desiredgov = "powersave"`).
+  - `osu!lazer`: `home.activation.osuSettings` copies `game.ini` and `input.json` absent-only (`osu!framework`'s `CreateFileSafely` unlinks symlinks); `framework.ini`, `client.realm`, and credentials are never seeded. `gaming.nix` declares `application/x-osu-*` MIME types. `home.activation.audacitySettings` seeds `Audacity4.ini` absent-only.
+  - Timer-driven `flatpak-bootstrap` (`dl.flathub.org`, 10 min timeout) installs `org.vinegarhq.Sober` and `me.amankhanna.opendeck`. Daily `flatpak-update` (ordered after `flatpak-bootstrap`, 10 min timeout) updates apps and prunes unused runtimes; both notify via `notify-failure@`. `opendeck` starts via `graphical-session.target` with Discord IPC socket-proxy grant; see [reference/opendeck.md](reference/opendeck.md).
+- **User maintenance** (`hosts/nix-denay/modules/home/applications.nix`): `session-health-check` alerts at login if any `btrfs-scrub@*` unit failed; weekly `trash-empty` (30 days) and passive `fwupd-check` (`fwupdmgr get-updates --no-unify`, never auto-flashes) timers run under `session.slice`; `flake.nix` sets `backupFileExtension = "before-home-manager"`.
+
+## Subsystem references
+
+- [reference/opendeck.md](reference/opendeck.md) — Flatpak sandbox boundaries, Discord IPC relay, GUI-owned profiles
+- [reference/services-performance.md](reference/services-performance.md) — PC/SC polkit, Btrfs durability, 9800X3D/PRIME offload, allocator/systemd rules

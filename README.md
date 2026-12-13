@@ -1,9 +1,7 @@
-# nixcfg
+# nixcfg-friend
 
-NixOS (`nix`, `nixos-server`) and nix-darwin (`ne`) host configurations.
+NixOS desktop configuration for `nix-denay` (user `denay`).
 
-- **Fresh Linux install erases the selected disk**: [docs/install.md](docs/install.md). For an unbootable desktop, use [boot-menu recovery](docs/nix-security.md#bootloader-and-secure-boot) or [offline recovery](docs/install.md#offline-recovery-recover-mountnix-scriptsrecover-mountsh).
-- **Desktop `nix`**: [docs/nix.md](docs/nix.md) · [docs/nix-security.md](docs/nix-security.md) · [docs/nix-networking.md](docs/nix-networking.md)
-- **Server `nixos-server`**: [docs/nixos-server.md](docs/nixos-server.md)
-- **macOS `ne`**: [docs/ne.md](docs/ne.md)
+- **Fresh install erases the selected disk**: [docs/install.md](docs/install.md). For an unbootable system, use [boot-menu recovery](docs/nix-denay-security.md#bootloader) or [offline recovery](docs/install.md#offline-recovery-recover-mountnix-scriptsrecover-mountsh).
+- **Desktop `nix-denay`**: [docs/nix-denay.md](docs/nix-denay.md) · [docs/nix-denay-security.md](docs/nix-denay-security.md)
 - **Shared**: [docs/shared.md](docs/shared.md)

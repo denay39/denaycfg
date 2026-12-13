@@ -1,13 +1,11 @@
-{ writeShellApplication, nix, jq, util-linux, cryptsetup, coreutils, findutils
-, nixLuks, nixEsp, serverLuks, serverEsp
+{ writeShellApplication, util-linux, btrfs-progs, coreutils, findutils
+, rootDev, espDev
 }:
 writeShellApplication {
   name = "nixcfg-recover-mount";
-  runtimeInputs = [ nix jq util-linux cryptsetup coreutils findutils ];
+  runtimeInputs = [ util-linux btrfs-progs coreutils findutils ];
   text = ''
-    export NIXCFG_NIX_LUKS=${builtins.toJSON nixLuks}
-    export NIXCFG_NIX_ESP=${builtins.toJSON nixEsp}
-    export NIXCFG_SERVER_LUKS=${builtins.toJSON serverLuks}
-    export NIXCFG_SERVER_ESP=${builtins.toJSON serverEsp}
+    export NIXCFG_ROOT_DEV=${builtins.toJSON rootDev}
+    export NIXCFG_ESP_DEV=${builtins.toJSON espDev}
   '' + builtins.readFile ./scripts/recover-mount.sh;
 }

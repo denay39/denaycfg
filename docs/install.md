@@ -1,10 +1,16 @@
 # Linux Installation and Recovery
 
-Applies to x86_64 NixOS hosts `nix` and `nixos-server`. Fresh installation erases the selected disk; recovery never does.
+Applies to x86_64 NixOS host `nix-denay` (user `denay`). Fresh installation erases the selected disk; recovery never does.
 
 ## Guided installer (`install.nix`, `scripts/install.sh`)
 
-Run from a networked x86_64 UEFI NixOS live ISO with Secure Boot disabled and a USB-visible FIDO2 YubiKey:
+Run from a networked x86_64 UEFI NixOS live ISO directly from GitHub:
+
+```sh
+sudo nix --extra-experimental-features 'nix-command flakes' run github:rikkichy/nixcfg-friend#install
+```
+
+Or from a local mutable checkout:
 
 ```sh
 sudo nix --extra-experimental-features 'nix-command flakes' run path:.#install
@@ -13,60 +19,53 @@ sudo nix --extra-experimental-features 'nix-command flakes' run path:.#install
 Read-only surfaces: `--help`, `--list-disks`, `--plan` (do not prove installation, PAM, or cold boot).
 
 What the installer enforces:
-- Runs fast checks first (USB-visible FIDO2 selection/approval, desktop `/var/lib/sbctl` backup path with tab-completion retry, unused disk selection) before snapshotting the repo and running `nix build --dry-run`.
-- Refuses mounted disks, active device-mapper/RAID holders, swap, live-media backing devices, mounted Btrfs members, and unresolved usage; locks the target disk and rechecks identity/diskseq after `ERASE` confirmation.
-- Creates GPT + 4 GiB FAT32 ESP + LUKS2/XFS (`cryptroot`).
-  - `nix`: tmpfs `/`, encrypted XFS at `/persist`, `/boot` mounted `fmask=0077,dmask=0077`, bind mounts for `/nix`, `/home`, and every directory in `preservation.preserveAt."/persist".directories`.
-  - `nixos-server`: persistent encrypted XFS at `/`, `/boot` mounted `fmask=0077,dmask=0077`.
-- Builds an independent `ri`-owned Git checkout in `/mnt/etc/nixos` tracking `origin/main` (fetches objects rather than copying `.git`, preserving local tracked/nonignored edits and marking new files intent-to-add).
-- Generates `hosts/<host>/hardware.nix` **before** any bind mounts on `nix` (so Preservation mounts are never duplicated) after `udevadm trigger --action=change --settle`, and validates evaluated `cryptroot` + filesystem UUIDs against live `cryptsetup luksUUID` / `blkid`.
-- Desktop `nix` requires a protected backup of `/var/lib/sbctl` outside the checkout (validated for ownership, permissions, GUID, non-expired matching PK/KEK/db pairs, staged in `/run/nixcfg-install.*/sbctl`, restored to `/mnt/persist/var/lib/sbctl`). After `nixos-install`, verifies `/mnt/boot/EFI/systemd/systemd-bootx64.efi` and `/mnt/boot/EFI/BOOT/BOOTX64.EFI` with `sbverify` against the evaluated `cachyos-eac-signing-key` CA certificate.
-- Runs evaluated `systemd.services.userborn.serviceConfig` commands via `nixos-enter` on `nix` (`nixos-install` does not run Userborn), sets nonempty `root` and `ri` passwords, verifies the LUKS passphrase independently of tokens, performs mandatory FIDO2 boot + sudo enrollment (`O_EXCL` on `/persist/etc/u2f-mappings` for `nix`, `/etc/u2f-mappings` for `nixos-server`), and offers optional `[y/N]` prompts for a backup YubiKey and hidden-stdin Mihomo URL provisioning.
-- Removes its private `/run/nixcfg-install.*` workspace on clean exit-0 success and retains it on failure; never auto-reboots; never rerun after a post-erase failure (keep `/mnt` and recovery shell).
+- Selects an unused whole disk (refusing mounted disks, active device-mapper/RAID holders, swap, live-media backing devices, mounted Btrfs members, and unresolved usage), prepares the checkout, and runs `nix build --dry-run` before erase.
+- Locks the target disk with `flock` and rechecks identity and `diskseq` after `ERASE` confirmation.
+- Creates GPT with a 2 GiB FAT32 ESP (`BOOT`, mounted at `/boot` with `fmask=0077,dmask=0077`) and a Btrfs root partition (`nixos`) with subvolumes `@` (`/`), `@home` (`/home`), `@nix` (`/nix`), and `@log` (`/var/log`) mounted with `compress=zstd:1,noatime,space_cache=v2,discard=async`.
+- Prepares an independent `denay`-owned Git checkout in `/mnt/etc/nixos` tracking `https://github.com/rikkichy/nixcfg-friend.git` `origin/main` (cloning directly when run without a local checkout, or snapshotting a local checkout while preserving tracked/nonignored edits and marking new files intent-to-add).
+- Generates `hosts/nix-denay/hardware.nix` via `nixos-generate-config` after `udevadm trigger --action=change --settle`, and validates evaluated Btrfs + ESP UUIDs, subvolume mounts, and Btrfs mount options against live `blkid` before running `nixos-install --root /mnt --flake path:/mnt/etc/nixos#nix-denay --no-update-lock-file --no-root-passwd`.
+- Sets nonempty `root` and `denay` passwords, then offers optional YubiKey sudo enrollment (`pamu2fcfg --username=denay --origin=pam://nix-denay --appid=pam://nix-denay` into `/mnt/etc/u2f-mappings` `root:root 0600`) with retry/skip fallback and an optional backup YubiKey prompt.
+- Removes its private `/run/nixcfg-install.*` workspace on clean exit-0 success and retains it on failure; never auto-reboots; never rerun after a post-erase failure (keep `/mnt` and the recovery shell).
 
 ## Offline recovery (`recover-mount.nix`, `scripts/recover-mount.sh`)
 
-Run the non-erasing recovery mounter from an x86_64 UEFI NixOS live ISO (`nix` or `nixos-server`, defaulting to device UUIDs from `hosts/<host>/hardware.nix` with optional `--host`, `--luks`, `--esp` overrides):
+Run the non-erasing Btrfs recovery mounter from an x86_64 UEFI NixOS live ISO (defaulting to devices from `hosts/nix-denay/hardware.nix` with optional `--root` and `--esp` overrides):
+
+```sh
+sudo nix --extra-experimental-features 'nix-command flakes' run github:rikkichy/nixcfg-friend#recover-mount
+```
+
+Or from a local checkout:
 
 ```sh
 sudo nix --extra-experimental-features 'nix-command flakes' run path:.#recover-mount
 ```
 
-Manual `nix` recovery equivalent (LUKS backing `/dev/disk/by-uuid/7f0ee47d-3794-4ec0-a006-f8eea8fc471a`, ESP `/dev/disk/by-uuid/612D-84DE`):
+Manual recovery equivalent (replace `/dev/disk/by-label/nixos` and `/dev/disk/by-label/BOOT` with exact partition devices if needed):
 
 ```bash
-cryptsetup open /dev/disk/by-uuid/7f0ee47d-3794-4ec0-a006-f8eea8fc471a cryptroot
-mount -t tmpfs -o mode=0755,size=4G tmpfs /mnt
-install -d -m 0755 /mnt/persist /mnt/boot
-mount -t xfs /dev/mapper/cryptroot /mnt/persist
-mount -t vfat -o fmask=0077,dmask=0077 /dev/disk/by-uuid/612D-84DE /mnt/boot
-for d in /nix /home; do install -d -m 0755 "/mnt$d"; mount --bind "/mnt/persist$d" "/mnt$d"; done
-nix eval --no-update-lock-file --json \
-  'path:/mnt/persist/etc/nixos#nixosConfigurations.nix.config.preservation.preserveAt."/persist".directories' |
-  jq -r '.[] | [.directory, .mode] | @tsv' |
-while IFS=$'\t' read -r dir mode; do
-  [[ $mode != - ]] || mode=0755
-  install -d -m "$mode" "/mnt/persist$dir" "/mnt$dir"
-  mount --bind "/mnt/persist$dir" "/mnt$dir"
-done
-nixos-install --root /mnt --flake path:/mnt/etc/nixos#nix --no-root-passwd --no-update-lock-file --no-channel-copy
+btrfs_opts='compress=zstd:1,noatime,space_cache=v2,discard=async'
+install -d -m 0755 /mnt
+mount -t btrfs -o "subvol=@,$btrfs_opts" /dev/disk/by-label/nixos /mnt
+install -d -m 0755 /mnt/home /mnt/nix /mnt/var/log /mnt/boot
+mount -t btrfs -o "subvol=@home,$btrfs_opts" /dev/disk/by-label/nixos /mnt/home
+mount -t btrfs -o "subvol=@nix,$btrfs_opts" /dev/disk/by-label/nixos /mnt/nix
+mount -t btrfs -o "subvol=@log,$btrfs_opts" /dev/disk/by-label/nixos /mnt/var/log
+mount -t vfat -o fmask=0077,dmask=0077 /dev/disk/by-label/BOOT /mnt/boot
+nixos-install --root /mnt --flake path:/mnt/etc/nixos#nix-denay --no-root-passwd --no-update-lock-file --no-channel-copy
 ```
-
-Constraints:
-- Keep exactly one LUKS attribute named `cryptroot` (`boot.initrd.luks.devices."cryptroot"`). Declaring a second attribute for the same partition creates two racing `systemd-cryptsetup@` units that can strand boot.
-- Do not bind the whole `/etc` or regenerate `hardware.nix` while Preservation bind mounts are active.
 
 ## Adopting a checkout without `.git`
 
-If `/etc/nixos` lacks `.git`, back it up outside `/etc/nixos`, `chown -R ri:users /etc/nixos`, then initialize without touching working files:
+If `/etc/nixos` lacks `.git`, back it up outside `/etc/nixos`, `sudo chown -R denay:users /etc/nixos`, then initialize without touching working files:
 
 ```sh
 cd /etc/nixos
-git init -b installed
-git remote add origin https://github.com/rikkichy/nixcfg.git
+git init -b main
+git remote add origin https://github.com/rikkichy/nixcfg-friend.git
 git fetch origin
-git remote set-head origin --auto
-git reset --mixed origin/HEAD
+git branch --set-upstream-to=origin/main main
+git reset --mixed origin/main
 ```
 
-Review `git diff` (generated `hardware.nix`, local edits) and commit only intended public files.
+Review `git diff` (generated `hosts/nix-denay/hardware.nix`, local edits) and commit only intended public files.

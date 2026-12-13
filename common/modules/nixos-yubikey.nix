@@ -1,10 +1,9 @@
 { config, pkgs, ... }:
 let
   yubikeyTool = pkgs.callPackage ../pkgs/yubikey-tool.nix {
-    luksDevice = config.boot.initrd.luks.devices.cryptroot.device;
     hostName = config.networking.hostName;
-    userName = config.users.users.ri.name;
-    u2fFile = if (config.preservation.enable or false) then "/persist/etc/u2f-mappings" else "/etc/u2f-mappings";
+    userName = config.users.users.denay.name;
+    u2fFile = "/etc/u2f-mappings";
   };
 in
 {
@@ -24,7 +23,7 @@ in
     enable = true;
     extraConfig = ''
       polkit.addRule(function (action, subject) {
-        if (subject.user == "ri" && (
+        if (subject.user == "denay" && (
               action.id == "org.debian.pcsc-lite.access_pcsc" ||
               action.id == "org.debian.pcsc-lite.access_card")) {
           return polkit.Result.YES;
@@ -38,12 +37,6 @@ in
     yubikey-manager
     age-plugin-yubikey
     yubikeyTool
-  ];
-
-  boot.initrd.systemd.fido2.enable = true;
-  boot.initrd.luks.devices.cryptroot.crypttabExtraOpts = [
-    "fido2-device=auto"
-    "token-timeout=10s"
   ];
 
   security.sudo-rs = {

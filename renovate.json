@@ -4,7 +4,7 @@
     "config:recommended",
     "helpers:pinGitHubActionDigests"
   ],
-  "enabledManagers": ["nix", "cargo", "github-actions"],
+  "enabledManagers": ["nix", "github-actions"],
   "nix": { "enabled": true },
   "automerge": false,
   "lockFileMaintenance": {
@@ -12,13 +12,6 @@
     "schedule": ["* 0-5 * * *"]
   },
   "packageRules": [
-    {
-      "matchManagers": ["cargo"],
-      "groupName": "cargo dependencies",
-      "minimumReleaseAge": "7 days",
-      "schedule": ["* 0-5 * * *"],
-      "automerge": false
-    },
     {
       "matchManagers": ["github-actions"],
       "groupName": "github actions",

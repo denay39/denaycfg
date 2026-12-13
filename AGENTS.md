@@ -1,21 +1,19 @@
 # AGENTS.md
 
-Public repo `rikkichy/nixcfg`.
+Public repo `rikkichy/nixcfg-friend`.
 
 ## Priorities (earlier wins ties)
 
-1. **Secure** — preserve auth, encryption, least privilege, recovery boundaries.
+1. **Secure** — preserve auth, least privilege, recovery boundaries.
 2. **Reliable** — fail loudly, no silent/success-shaped fallbacks; handle interruption and partial state.
 3. **Simple** — one native workflow over extra switches, wrappers, or settings.
 4. **DRY** — reuse existing modules, helpers, authoritative config.
 5. **Private** — no analytics, tracking SDKs, or telemetry; never expose secrets or personal data.
 6. **Predictable** — explicit ownership, scoped changes.
 
-## Hosts
+## Host
 
-1. `nix` — x86_64 NixOS gaming desktop (`ri`) — [hosts/nix/AGENTS.md](hosts/nix/AGENTS.md)
-2. `nixos-server` — x86_64 headless NixOS server (`ri`) — [hosts/nixos-server/AGENTS.md](hosts/nixos-server/AGENTS.md)
-3. `ne` — Apple Silicon macOS (`rii`) — [hosts/ne/AGENTS.md](hosts/ne/AGENTS.md)
+1. `nix-denay` — x86_64 NixOS gaming desktop (`denay`) — [hosts/nix-denay/AGENTS.md](hosts/nix-denay/AGENTS.md)
 
 ## Coding rules
 
@@ -29,13 +27,13 @@ Public repo `rikkichy/nixcfg`.
 
 - Read applicable directory `AGENTS.md` + referenced docs before diagnosing/editing. Treat suggested diagnoses as hypotheses until verified in code.
 - Use `ast-grep` for structural searches.
-- Shared contract change: enumerate every affected host/layer and update all consumers together.
+- Shared contract change: enumerate every affected layer and update all consumers together.
 - Commit completed task changes locally (after checking for secrets) once a task finishes so edits can be cleanly reverted; push or deploy only on explicit request. On explicit commit requests, include all staged, unstaged, and non-ignored untracked changes unless narrowed.
 
 ## Security and operational boundaries
 
-- Public repo: never expose plaintext credentials, private keys, subscription URLs, or sensitive identifiers in Git, Nix store, argv, logs, scratch files, or docs.
-- Never weaken auth, encryption, firewall, or least-privilege boundaries; never overwrite unreadable/corrupt state as empty; use atomic replacement for critical mutable files.
+- Public repo: never expose plaintext credentials, private keys, or sensitive identifiers in Git, Nix store, argv, logs, scratch files, or docs.
+- Never weaken auth, firewall, or least-privilege boundaries; never overwrite unreadable/corrupt state as empty; use atomic replacement for critical mutable files.
 - Source edits never authorize activation, service restarts, reboot, enrollment, key changes, or destructive operations.
 - Keep required third-party licenses/attribution when packaging or redistributing assets.
 
@@ -58,29 +56,24 @@ Public repo `rikkichy/nixcfg`.
 | Scope | Instructions |
 | --- | --- |
 | Shared modules, packages, dotfiles | [common/AGENTS.md](common/AGENTS.md) |
-| Desktop Linux (`nix`) | [hosts/nix/AGENTS.md](hosts/nix/AGENTS.md) |
-| Headless server (`nixos-server`) | [hosts/nixos-server/AGENTS.md](hosts/nixos-server/AGENTS.md) |
-| macOS (`ne`) | [hosts/ne/AGENTS.md](hosts/ne/AGENTS.md) |
-| Installers and setup helpers | [scripts/AGENTS.md](scripts/AGENTS.md) |
+| Desktop Linux (`nix-denay`) | [hosts/nix-denay/AGENTS.md](hosts/nix-denay/AGENTS.md) |
+| Installers and recovery helpers | [scripts/AGENTS.md](scripts/AGENTS.md) |
 | Documentation rules | [docs/AGENTS.md](docs/AGENTS.md) |
 
 ## Architecture
 
-`flake.nix` owns inputs and host outputs; hosts import modules explicitly. Darwin never imports Linux overlays or systemd modules. `nixcfgPath` = `/etc/nixos`.
+`flake.nix` owns inputs and host outputs; `hosts/nix-denay` imports modules explicitly. `nixcfgPath` = `/etc/nixos`.
 
-- `hosts/<host>/{default,home}.nix` — identity, users, explicit imports
-- `hosts/<host>/modules/{system,home}/` — system and Home Manager policy
-- `hosts/<host>/{pkgs,dotfiles}/` — host packages and assets
-- `hosts/nix/{hardware,boot,hardware-policy,lighting,storage}.nix` — machine-specific desktop hardware/boot/storage/RGB
+- `hosts/nix-denay/{default,home}.nix` — identity, user `denay`, explicit imports
+- `hosts/nix-denay/modules/{system,home}/` — system and Home Manager policy
+- `hosts/nix-denay/{pkgs,dotfiles}/` — host packages and assets
+- `hosts/nix-denay/{hardware,boot,hardware-policy,storage}.nix` — machine-specific desktop hardware, boot, GPU/CPU policy, and Btrfs storage
 - `common/{modules,pkgs,dotfiles}/` — shared policy, packages, assets
-- `install.nix`, `recover-mount.nix`, `secureboot-setup.nix`, `scripts/` — guided Linux installer, non-erasing recovery mounter, and desktop Secure Boot helper
+- `install.nix`, `recover-mount.nix`, `scripts/` — guided Btrfs installer and non-erasing recovery mounter
 
 ## Docs
 
 - [docs/install.md](docs/install.md) — Linux installer, offline recovery, checkout adoption
-- [docs/nix.md](docs/nix.md) — Desktop apps, hardware, audio, rebuilds, subsystem index
-- [docs/nix-networking.md](docs/nix-networking.md) — Desktop Mihomo VPN and Telegram proxy
-- [docs/nix-security.md](docs/nix-security.md) — LUKS/FIDO2, systemd-boot, Secure Boot, EAC, sudo U2F, Mihomo inputs
-- [docs/ne.md](docs/ne.md) — Darwin bootstrap, Brew, apps, profiles, recovery
-- [docs/nixos-server.md](docs/nixos-server.md) — Server SSH, remote sudo, Mihomo, OpenBot/Obsidian
-- [docs/shared.md](docs/shared.md) — Rebuild commands, shell, Neovim, OMP, Discord, Spotify
+- [docs/nix-denay.md](docs/nix-denay.md) — Desktop apps, hardware, display, audio, rebuilds, subsystem index
+- [docs/nix-denay-security.md](docs/nix-denay-security.md) — Bootloader, sudo U2F, YubiKey udev/polkit
+- [docs/shared.md](docs/shared.md) — Rebuild commands, shell, SSH, CI, packages

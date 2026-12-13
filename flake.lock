@@ -34,22 +34,6 @@
         "type": "github"
       }
     },
-    "google-sans-rounded": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1788157093,
-        "narHash": "sha256-8BgVW/Ja5OzuJwdF+sJmrc/3v92KkSVGJV4m8uQUVLg=",
-        "owner": "tiwa244",
-        "repo": "Google-Sans-Rounded",
-        "rev": "bd38bbc20b4144a04e30dfb33b6a389d6816732a",
-        "type": "github"
-      },
-      "original": {
-        "owner": "tiwa244",
-        "repo": "Google-Sans-Rounded",
-        "type": "github"
-      }
-    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -67,38 +51,6 @@
       "original": {
         "owner": "nix-community",
         "repo": "home-manager",
-        "type": "github"
-      }
-    },
-    "mattpocock-skills": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797152205,
-        "narHash": "sha256-XdcE8AtB1Dfo+TeKo3cHxEHLbrZ8tkifE7/4ZStBIWo=",
-        "owner": "mattpocock",
-        "repo": "skills",
-        "rev": "7dd7987c1ed67ba8703b93955830fc755546ec21",
-        "type": "github"
-      },
-      "original": {
-        "owner": "mattpocock",
-        "repo": "skills",
-        "type": "github"
-      }
-    },
-    "mignon-icon-theme": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1787433110,
-        "narHash": "sha256-AKFRZngtjZ23/75j9TMIdPerp5J8JL7NQyDE/DwBMLM=",
-        "owner": "igorfmoraes",
-        "repo": "Mignon-icon-theme",
-        "rev": "7a7ea5768f2826ca7e54eedf2aefa72092ab6fba",
-        "type": "github"
-      },
-      "original": {
-        "owner": "igorfmoraes",
-        "repo": "Mignon-icon-theme",
         "type": "github"
       }
     },
@@ -120,27 +72,6 @@
         "owner": "xddxdd",
         "ref": "release",
         "repo": "nix-cachyos-kernel",
-        "type": "github"
-      }
-    },
-    "nix-darwin": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797128794,
-        "narHash": "sha256-amLPYDVKrfowdE02xQ+YUFSn2QRn4NUXAwZWQIaOyL4=",
-        "owner": "nix-darwin",
-        "repo": "nix-darwin",
-        "rev": "0f13334274c6c670d300fbe7d1fef7d806e43465",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nix-darwin",
-        "ref": "master",
-        "repo": "nix-darwin",
         "type": "github"
       }
     },
@@ -191,72 +122,12 @@
         "type": "github"
       }
     },
-    "preservation": {
-      "locked": {
-        "lastModified": 1792953443,
-        "narHash": "sha256-s/A2rSO2Ndf8Y5yiouesnI/3Zkn9pmVGF2NxFxOUvx8=",
-        "owner": "nix-community",
-        "repo": "preservation",
-        "rev": "00be7f7dd1a11ae0605386f2272288de7cf33abe",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nix-community",
-        "repo": "preservation",
-        "rev": "00be7f7dd1a11ae0605386f2272288de7cf33abe",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
-        "google-sans-rounded": "google-sans-rounded",
         "home-manager": "home-manager",
-        "mattpocock-skills": "mattpocock-skills",
-        "mignon-icon-theme": "mignon-icon-theme",
         "nix-cachyos-kernel": "nix-cachyos-kernel",
-        "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs_2",
-        "preservation": "preservation",
-        "spicetify-nix": "spicetify-nix",
-        "tg-ws-proxy": "tg-ws-proxy",
-        "waydroid-nvidia": "waydroid-nvidia",
-        "waydroid-nvidia-src": "waydroid-nvidia-src"
-      }
-    },
-    "spicetify-nix": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "systems": "systems"
-      },
-      "locked": {
-        "lastModified": 1796562189,
-        "narHash": "sha256-0k9qDhBBmtW00gO8/4ad3su0YPDkk+fj4J8Dkh0DV+M=",
-        "owner": "Gerg-L",
-        "repo": "spicetify-nix",
-        "rev": "a14e0837b28bfcb8ba2fffde0f8d74a114a54cc9",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Gerg-L",
-        "repo": "spicetify-nix",
-        "type": "github"
-      }
-    },
-    "systems": {
-      "locked": {
-        "lastModified": 1791244623,
-        "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
-        "owner": "nix-systems",
-        "repo": "default",
-        "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nix-systems",
-        "repo": "default",
-        "type": "github"
+        "tg-ws-proxy": "tg-ws-proxy"
       }
     },
     "tg-ws-proxy": {
@@ -272,47 +143,6 @@
       "original": {
         "owner": "Flowseal",
         "repo": "tg-ws-proxy",
-        "type": "github"
-      }
-    },
-    "waydroid-nvidia": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "wnv-src": [
-          "waydroid-nvidia-src"
-        ]
-      },
-      "locked": {
-        "lastModified": 1793534322,
-        "narHash": "sha256-cSsOsBYSQziF6POOWlqVLKS8XGIwOhsz2exfxT/MXXE=",
-        "owner": "yigexuanmu",
-        "repo": "waydroid-nvidia-nix",
-        "rev": "28a092527b56f3ddba4592083bc7154d84599d79",
-        "type": "github"
-      },
-      "original": {
-        "owner": "yigexuanmu",
-        "repo": "waydroid-nvidia-nix",
-        "rev": "28a092527b56f3ddba4592083bc7154d84599d79",
-        "type": "github"
-      }
-    },
-    "waydroid-nvidia-src": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796510947,
-        "narHash": "sha256-l/EPBmGjZ5Vuaz88ZD5bwWiiso7/Gx5iEN7NF8YJXkI=",
-        "owner": "Shiro836",
-        "repo": "waydroid-nvidia",
-        "rev": "08dbccf378d0a24e6e56dc9d406a87c39c6e38c3",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Shiro836",
-        "ref": "v0.4.0",
-        "repo": "waydroid-nvidia",
         "type": "github"
       }
     }

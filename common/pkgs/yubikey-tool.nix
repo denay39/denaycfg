@@ -1,24 +1,21 @@
-{ writeShellApplication, systemd, cryptsetup, pam_u2f, yubikey-manager, jq, coreutils, gnugrep
-, luksDevice ? "/dev/disk/by-label/cryptroot"
-, hostName ? "localhost"
-, userName ? "ri"
+{ writeShellApplication, pam_u2f, yubikey-manager, coreutils, gnugrep
+, hostName ? "nix-denay"
+, userName ? "denay"
 , u2fFile ? "/etc/u2f-mappings"
 }:
 
 writeShellApplication {
   name = "yubikey-tool";
-  runtimeInputs = [ systemd cryptsetup pam_u2f yubikey-manager jq coreutils gnugrep ];
+  runtimeInputs = [ pam_u2f yubikey-manager coreutils gnugrep ];
   text = ''
-    luks_device=${builtins.toJSON luksDevice}
     host_name=${builtins.toJSON hostName}
     user_name=${builtins.toJSON userName}
     u2f_file=${builtins.toJSON u2fFile}
-    cryptsetup_plugins=${systemd}/lib/cryptsetup
     cleanup_tmp=""
     trap 'if [ -n "$cleanup_tmp" ]; then rm -f -- "$cleanup_tmp"; fi' EXIT
 
     usage() {
-      printf '%s\n' "usage: yubikey-tool [status|add-boot|add-sudo]"
+      printf '%s\n' "usage: yubikey-tool [status|add-sudo]"
     }
 
     fail() {
@@ -51,92 +48,18 @@ writeShellApplication {
       done
     }
 
-    select_fido() {
-      local listing device description i=0 choice max
-      local -a devices=() labels=()
-      listing=$(systemd-cryptenroll --fido2-device=list 2>/dev/null || true)
-      while read -r device description; do
-        [[ $device =~ ^/dev/hidraw[0-9]+$ && -c $device ]] || continue
-        devices+=("$device")
-        labels+=("$description ($device)")
-      done <<< "$listing"
-      (( ''${#devices[@]} > 0 )) || fail "No USB-visible FIDO2 token detected."
-      if (( ''${#devices[@]} == 1 )); then
-        selected_fido=''${devices[0]}
-        printf 'Detected FIDO2 token: %s\n' "''${labels[0]}"
-        return 0
-      fi
-      max=''${#labels[@]}
-      printf '\nConnected FIDO2 tokens:\n'
-      for description in "''${labels[@]}"; do
-        i=$((i + 1))
-        printf '  %s  %s\n' "$i" "$description"
-      done
-      while :; do
-        printf 'Select token: '
-        IFS= read -r choice || fail "Input closed; cancelled."
-        if [[ $choice =~ ^[1-9][0-9]*$ && ''${#choice} -le ''${#max} ]] && (( choice <= max )); then
-          selected_fido=''${devices[choice - 1]}
-          return 0
-        fi
-        printf 'Choose a listed number, or Ctrl+C to cancel.\n'
-      done
-    }
-
     show_status() {
       require_root status
-      local listing yk metadata pass_slots fido_count bad_policy perms creds line
+      local yk perms creds line
 
       printf 'Host: %s (user: %s)\n' "$host_name" "$user_name"
-      printf 'LUKS backing device: %s\n' "$luks_device"
       printf 'PAM U2F mapping file: %s\n\n' "$u2f_file"
-
-      listing=$(systemd-cryptenroll --fido2-device=list 2>/dev/null || true)
-      if [ -n "$listing" ]; then
-        printf 'Connected FIDO2 tokens:\n%s\n\n' "$listing"
-      else
-        printf 'Connected FIDO2 tokens: none\n\n'
-      fi
 
       yk=$(ykman list 2>/dev/null || true)
       if [ -n "$yk" ]; then
-        printf 'Connected YubiKeys (PC/SC):\n%s\n\n' "$yk"
-      fi
-
-      if [[ ! -b $luks_device ]]; then
-        printf '[FAIL] LUKS device not found: %s\n' "$luks_device"
+        printf 'Connected YubiKeys:\n%s\n\n' "$yk"
       else
-        metadata=$(cryptsetup luksDump --dump-json-metadata "$luks_device")
-        pass_slots=$(jq -r '
-          ([(.tokens // {}) | to_entries[].value.keyslots[]?] | unique) as $tok
-          | [(.keyslots // {}) | keys[] | select(. as $k | $tok | index($k) | not)]
-          | length
-        ' <<< "$metadata")
-        fido_count=$(jq -r '
-          [(.tokens // {}) | to_entries[] | select(.value.type == "systemd-fido2")] | length
-        ' <<< "$metadata")
-        bad_policy=$(jq -r '
-          [(.tokens // {}) | to_entries[]
-            | select(.value.type == "systemd-fido2")
-            | select(.value["fido2-clientPin-required"] != false
-                or .value["fido2-up-required"] != true
-                or .value["fido2-uv-required"] != false)
-            | .key] | length
-        ' <<< "$metadata")
-        if (( pass_slots > 0 )); then
-          printf '[OK]   LUKS passphrase slots: %s\n' "$pass_slots"
-        else
-          printf '[FAIL] LUKS passphrase slots: 0 (recovery passphrase missing)\n'
-        fi
-        if (( bad_policy > 0 )); then
-          printf '[FAIL] LUKS FIDO2 tokens: %s (%s with unexpected PIN/UP/UV policy)\n' "$fido_count" "$bad_policy"
-        elif (( fido_count >= 2 )); then
-          printf '[OK]   LUKS FIDO2 tokens: %s (backup key enrolled)\n' "$fido_count"
-        elif (( fido_count == 1 )); then
-          printf '[WARN] LUKS FIDO2 tokens: 1 (no backup key enrolled)\n'
-        else
-          printf '[FAIL] LUKS FIDO2 tokens: 0\n'
-        fi
+        printf 'Connected YubiKeys: none\n\n'
       fi
 
       if [[ -L $u2f_file ]]; then
@@ -162,49 +85,6 @@ writeShellApplication {
           fi
         fi
       fi
-    }
-
-    add_boot() {
-      require_root add-boot
-      require_tty
-      [[ -b $luks_device ]] || fail "LUKS device not found: $luks_device"
-
-      local before after pass_slots before_ids new_token
-      before=$(cryptsetup luksDump --dump-json-metadata "$luks_device")
-      pass_slots=$(jq -r '
-        ([(.tokens // {}) | to_entries[].value.keyslots[]?] | unique) as $tok
-        | [(.keyslots // {}) | keys[] | select(. as $k | $tok | index($k) | not)]
-        | length
-      ' <<< "$before")
-      (( pass_slots > 0 )) || fail "Refusing enrollment: no recovery passphrase slot found on $luks_device."
-
-      before_ids=$(jq -c '[(.tokens // {}) | to_entries[] | select(.value.type == "systemd-fido2") | .key]' <<< "$before")
-      selected_fido=""
-      select_fido
-
-      approve "Enroll $selected_fido into $luks_device (preserving all existing slots/tokens)?" || exit 0
-      systemd-cryptenroll "$luks_device" \
-        --fido2-device="$selected_fido" \
-        --fido2-with-client-pin=no \
-        --fido2-with-user-presence=yes \
-        --fido2-with-user-verification=no
-
-      after=$(cryptsetup luksDump --dump-json-metadata "$luks_device")
-      new_token=$(jq -er --argjson old "$before_ids" '
-        [(.tokens // {}) | to_entries[]
-          | select(.value.type == "systemd-fido2")
-          | select(.key as $k | $old | index($k) | not)
-          | select(.value["fido2-clientPin-required"] == false
-              and .value["fido2-up-required"] == true
-              and .value["fido2-uv-required"] == false)
-          | .key]
-        | if length == 1 then .[0] else error("unexpected new FIDO2 token policy/count") end
-      ' <<< "$after")
-
-      printf '\nTesting new FIDO2 token %s; touch the enrolled key (no PIN expected)...\n' "$new_token"
-      LD_LIBRARY_PATH="$cryptsetup_plugins" \
-        cryptsetup open --test-passphrase --token-only --token-id "$new_token" "$luks_device"
-      printf 'Boot FIDO2 enrollment verified (token %s). Cold boot remains untested until reboot.\n' "$new_token"
     }
 
     add_sudo() {
@@ -282,7 +162,6 @@ writeShellApplication {
 
     case "''${1:-status}" in
       status)   show_status ;;
-      add-boot) add_boot ;;
       add-sudo) add_sudo ;;
       -h|--help) usage ;;
       *) usage >&2; exit 2 ;;

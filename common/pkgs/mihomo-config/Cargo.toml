@@ -1,9 +1,0 @@
-[package]
-name = "mihomo-config"
-version = "1.0.0"
-edition = "2024"
-publish = false
-
-[dependencies]
-libc = "0.2"
-serde_json = "1"

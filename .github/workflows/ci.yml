@@ -25,27 +25,19 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-      - name: Evaluate host configurations
+      - name: Evaluate host configuration
         run: |
           set -euo pipefail
-          for attr in \
-            nixosConfigurations.nix.config.system.build.toplevel.drvPath \
-            nixosConfigurations.nixos-server.config.system.build.toplevel.drvPath \
-            darwinConfigurations.ne.config.system.build.toplevel.drvPath; do
-            nix eval --raw --no-update-lock-file ".#${attr}"
-            printf '\n'
-          done
+          nix eval --raw --no-update-lock-file ".#nixosConfigurations.nix-denay.config.system.build.toplevel.drvPath"
+          printf '\n'
       - name: Build custom derivations
         run: |
           set -euo pipefail
           nix build --no-link --no-update-lock-file \
             .#checks.x86_64-linux.install \
-            .#checks.x86_64-linux.secureboot-setup \
+            .#checks.x86_64-linux.recover-mount \
             .#checks.x86_64-linux.filen \
-            .#checks.x86_64-linux.mihomo-config \
-            .#checks.x86_64-linux.vpn \
+            .#checks.x86_64-linux.yubikey-tool \
             .#checks.x86_64-linux.tg-ws-proxy \
-            .#checks.x86_64-linux.waydroid-pinch \
             .#checks.x86_64-linux.strata \
-            .#checks.x86_64-linux.openbot-asar \
-            .#checks.x86_64-linux.vault-sync
+            .#checks.x86_64-linux.openbot
