@@ -1,6 +1,7 @@
 {
   lib,
   stdenv,
+  symlinkJoin,
   writeShellApplication,
   curl,
   jq,
@@ -14,21 +15,21 @@
 let
   isDarwin = stdenv.hostPlatform.isDarwin;
   headerFile = if isDarwin then "/var/run/mihomo-api.header" else "/run/mihomo-api.header";
-in
-writeShellApplication {
-  name = "vpn";
-  runtimeInputs =
-    [ curl jq gnugrep gnused coreutils ]
-    ++ lib.optionals (!isDarwin) [ libnotify iproute2 systemd ];
-  text = ''
+  vpnBin = writeShellApplication {
+    name = "vpn";
+    runtimeInputs =
+      [ curl jq gnugrep gnused coreutils ]
+      ++ lib.optionals (!isDarwin) [ libnotify iproute2 systemd ];
+    text = ''
     api_base=http://127.0.0.1:9090
     header_file=${headerFile}
+    prog="''${0##*/}"
     group=""
     current_group=""
 
     usage() {
       printf '%s\n' \
-        "usage: vpn [-g <group>] [status|list|nodes|groups|doctor|refresh|subscription [primary|quattro]|subscriptions|use <pattern>|select <name>|ip]"
+        "usage: $prog [-g <group>] [status|list|nodes|groups|doctor|refresh|mreload|dpimod|subscription [primary|quattro]|subscriptions|use <pattern>|select <name>|ip]"
     }
 
     api_raw() {
@@ -155,7 +156,7 @@ writeShellApplication {
     select_subscription() {
       local target label
       if ! target=$(subscription_row "''${1:-}" | cut -f1); then
-        echo "usage: vpn subscription <primary|quattro>" >&2
+        echo "usage: $prog subscription <primary|quattro>" >&2
         exit 2
       fi
       ensure_api
@@ -175,7 +176,7 @@ writeShellApplication {
 
     use_node() {
       if [ -z "''${1:-}" ]; then
-        echo "usage: vpn [-g <group>] use <pattern>" >&2
+        echo "usage: $prog [-g <group>] use <pattern>" >&2
         exit 2
       fi
       local target
@@ -194,7 +195,7 @@ writeShellApplication {
 
     select_node() {
       if [ -z "''${1:-}" ]; then
-        echo "usage: vpn [-g <group>] select <name>" >&2
+        echo "usage: $prog [-g <group>] select <name>" >&2
         exit 2
       fi
       local names
@@ -397,6 +398,19 @@ writeShellApplication {
         reject_group_flag refresh
         refresh_providers
         ;;
+      mreload)
+        reject_group_flag mreload
+        ${if isDarwin then ''
+        exec sudo /bin/launchctl kickstart -k system/org.nixos.mihomo
+        '' else ''
+        exec sudo systemctl restart mihomo.service
+        ''}
+        ;;
+      dpimod)
+        reject_group_flag dpimod
+        shift
+        exec ssh -t r1 zapret2 "$@"
+        ;;
       use)
         use_node "''${2:-}"
         ;;
@@ -451,4 +465,13 @@ writeShellApplication {
         ;;
     esac
   '';
+  };
+in
+symlinkJoin {
+  name = "vpn";
+  paths = [ vpnBin ];
+  postBuild = ''
+    ln -s vpn "$out/bin/chimera"
+  '';
+  meta.mainProgram = "vpn";
 }
