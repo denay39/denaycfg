@@ -3,7 +3,7 @@ set +x
 set -euo pipefail
 
 host=nix-denay
-repo_url='https://github.com/rikkichy/nixcfg-friend.git'
+repo_url='https://github.com/rikkichy/denaycfg.git'
 btrfs_opts='compress=zstd:1,noatime,space_cache=v2,discard=async'
 
 report_exit() {
@@ -26,7 +26,7 @@ Usage: nixcfg-install [--help | --list-disks | --plan] [REPOSITORY]
 
 Interactively install nix-denay from an x86_64 UEFI NixOS live ISO with
 networking and a root terminal:
-  sudo nix --extra-experimental-features 'nix-command flakes' run github:rikkichy/nixcfg-friend#install
+  sudo nix --extra-experimental-features 'nix-command flakes' run github:rikkichy/denaycfg#install
 or from a local checkout:
   sudo nix --extra-experimental-features 'nix-command flakes' run path:.#install
 
@@ -34,7 +34,7 @@ or from a local checkout:
 --list-disks  Read-only disk inventory and exclusion reasons; no selection.
 --plan        Optional read-only inventory and step outline; no host evaluation.
 REPOSITORY    Optional local mutable Git checkout. When omitted outside a local
-              checkout, clones https://github.com/rikkichy/nixcfg-friend.git.
+              checkout, clones https://github.com/rikkichy/denaycfg.git.
 
 Installation ERASES ONE WHOLE DISK after a single ERASE confirmation. It creates
 GPT, a 2 GiB FAT32 EFI partition (BOOT), and a Btrfs partition (nixos) with
@@ -402,7 +402,7 @@ main() {
   findmnt --mountpoint /iso --noheadings >/dev/null || fail '/iso is not mounted; cannot establish live-media safety.'
   if [[ -n $source ]]; then
     [[ -f $source/flake.nix && -f $source/flake.lock && -d $source/.git && -f $source/hosts/$host/hardware.nix ]] ||
-      fail 'Provide a mutable nixcfg-friend repository root with .git, flake.nix, flake.lock, and hosts/nix-denay/hardware.nix.'
+      fail 'Provide a mutable denaycfg repository root with .git, flake.nix, flake.lock, and hosts/nix-denay/hardware.nix.'
     printf '\nSource: %s (local checkout) — public configuration only; no private identities.\n' "$source"
   else
     printf '\nSource: %s (remote clone of origin/main)\n' "$repo_url"

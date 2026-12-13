@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Public repo `rikkichy/nixcfg-friend`.
+Public repo `rikkichy/denaycfg`.
 
 ## Priorities (earlier wins ties)
 

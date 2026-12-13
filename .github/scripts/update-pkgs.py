@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def fetch_bytes(url: str, github_api: bool = False) -> bytes:
-    headers = {"User-Agent": "nixcfg-friend-update-pkgs"}
+    headers = {"User-Agent": "denaycfg-update-pkgs"}
     if github_api:
         headers["Accept"] = "application/vnd.github+json"
         token = os.environ.get("GITHUB_TOKEN")

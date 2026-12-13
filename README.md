@@ -1,4 +1,4 @@
-# nixcfg-friend
+# denaycfg
 
 NixOS desktop configuration for `nix-denay` (user `denay`).
 
