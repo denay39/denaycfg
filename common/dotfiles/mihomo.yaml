@@ -349,4 +349,6 @@ rules:
   - DOMAIN-SUFFIX,thepiratebay.org,REJECT
   - DOMAIN-SUFFIX,tokyotosho.info,PROXY
   - DOMAIN-SUFFIX,tokyotosho.info,REJECT
+  - DOMAIN-SUFFIX,openmouse.app,PROXY
+  - DOMAIN-SUFFIX,openmouse.app,REJECT
   - MATCH,DIRECT
