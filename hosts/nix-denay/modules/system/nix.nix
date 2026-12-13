@@ -2,7 +2,7 @@
 
 {
   nix.settings = {
-    substituters = [ "https://mirror.yandex.ru/nixos?priority=39" "https://cache.lantian.pub/lantian" ];
+    substituters = [ "https://cache.lantian.pub/lantian" ];
     trusted-public-keys = [ "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=" ];
     max-jobs = 4;
     cores = 16;

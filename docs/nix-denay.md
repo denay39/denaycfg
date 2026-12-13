@@ -5,7 +5,7 @@ Related: [nix-denay-security.md](nix-denay-security.md) · [install.md](install.
 
 ## Rebuilds and caches (`hosts/nix-denay/modules/system/nix.nix`)
 
-- Substituters: `https://mirror.yandex.ru/nixos?priority=39` (`cache.nixos.org-1` key), official cache (40), and `https://cache.lantian.pub/lantian` (for `nix-cachyos-kernel`'s `linuxPackages-cachyos-eac`). Keep `nix-cachyos-kernel` without `nixpkgs.follows`.
+- Substituters: official `https://cache.nixos.org` (default priority 40) and `https://cache.lantian.pub/lantian` (for `nix-cachyos-kernel`'s `linuxPackages-cachyos-eac`). Keep `nix-cachyos-kernel` without `nixpkgs.follows`.
 - `max-jobs = 4`, `cores = 16`, `download-buffer-size = 256 MiB`, `stalled-download-timeout = 20`, batch CPU / idle I/O daemon scheduling, `fsync-store-paths = true`, `auto-optimise-store = false`, weekly GC (`--delete-older-than 30d`).
 - Everyday switch: `nh os switch` (`ns`). Stage kernel/NVIDIA updates for next boot: `nh os boot` (`nb`).
 - Prebuild without local compilation: `nh os build path:/etc/nixos --hostname nix-denay --no-update-lock-file --max-jobs 0 --out-link ~/.local/state/nixcfg-next`.
@@ -21,7 +21,7 @@ Related: [nix-denay-security.md](nix-denay-security.md) · [install.md](install.
 ## Applications, networking, and services
 
 - **Networking & VPN** (`hosts/nix-denay/modules/system/networking.nix`, `common/modules/nixos-networking.nix`): NetworkManager, Avahi mDNS, IPv6 and ModemManager disabled, `services.mullvad-vpn` (`gui.enable = true`).
-- **Applications & packaging quirks** (`hosts/nix-denay/modules/system/applications.nix`, `hosts/nix-denay/pkgs/`):
+- **Applications & packaging quirks** (`hosts/nix-denay/modules/system/applications.nix`, `store-packages.nix`, `hosts/nix-denay/pkgs/`):
   - `brave-origin` (`plasmaSupport = true`) is the default browser (`xdg.mimeApps`).
   - `antigravity-hub` GUI and `antigravity-cli`, stock `spotify`, `discord` (`withTTS = false` matching disabled `speechd`, `disableUpdater: true` + `localModulesRoot`, pinned to `amdgpu` iGPU so it does not hold RTX 3070), `strata`, `openbot` (`disable-analytics.mjs`), `veracrypt` (app only), `cryptomator`, `google-drive-ocamlfuse` + KDE `kio-gdrive`/`kaccounts-integration`/`kaccounts-providers`, stock `virtualisation.waydroid`.
   - `appimageTools.wrapType2`: use function form `finalAttrs.contents` in `extraInstallCommands`, never a second `appimageTools.extract`.
