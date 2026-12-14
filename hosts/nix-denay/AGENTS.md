@@ -22,5 +22,6 @@ Machine-specific `x86_64-linux` desktop (Ryzen 7 9800X3D, RTX 3070 8 GB PRIME of
 - Dynamic RTX 3070 VFIO without logout ([docs/reference/windows-vm.md](../../docs/reference/windows-vm.md)): keep `KWIN_DRM_DEVICES=/dev/dri/amdgpu-igpu` (colon-free udev symlink to `0000:0f:00.0`), `KWIN_DRM_NO_DIRECT_SCANOUT=1`, raw `systemd.user.units."plasma-kwin_wayland.service"` `asDropin` (never `systemd.user.services`, which overwrites `PATH`), `nvidia-drm.fbdev = 0`, Discord pinned to `amdgpu` with `withTTS = false`, and `/dev/shm/looking-glass` IVSHMEM (never out-of-tree `kvmfr`).
 - Keep PC/SC polkit grants narrowly scoped to `denay` and enumerated action IDs.
 - Preserve Nix store durability (`fsync-store-paths = true`, `auto-optimise-store = false`).
-- Keep `amd_pstate=active` + `powersave` governor + `performance` EPP, `ananicy-cpp` with CachyOS rules, default `libc` allocator, and no `sched_ext`.
+- Keep `amd_pstate=active` + `powersave` governor + `performance` EPP (`services.power-profiles-daemon.enable = false`), `ananicy-cpp` with CachyOS rules, default `libc` allocator, and no `sched_ext`.
+- `osu!stable` (`nix-gaming`, RTX 3070 PRIME) + OpenTabletDriver (`Artist Mode` on KDE Wayland) + tear-free 240 Hz KWin settings: [docs/reference/osu-tablet.md](../../docs/reference/osu-tablet.md).
 - Keep slow oneshots (`flatpak-bootstrap`) on bounded timers outside `default.target`, never hiding failures with `|| true`.
