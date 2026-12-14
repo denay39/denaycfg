@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ inputs, pkgs, ... }:
 
 {
   environment.systemPackages = with pkgs; [
@@ -9,46 +9,14 @@
     heroic
     protonplus
     osu-lazer-bin
-
-    (writeTextDir "share/mime/packages/osu.xml" ''
-      <?xml version="1.0" encoding="UTF-8"?>
-      <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-        <mime-type type="application/x-osu-beatmap">
-          <comment>osu! beatmap</comment>
-          <glob pattern="*.osu"/>
-          <sub-class-of type="text/plain"/>
-          <magic priority="60">
-            <match type="string" offset="0" value="osu file format v"/>
-          </magic>
-          <icon name="osu"/>
-        </mime-type>
-        <mime-type type="application/x-osu-storyboard">
-          <comment>osu! storyboard</comment>
-          <glob pattern="*.osb"/>
-          <sub-class-of type="text/plain"/>
-          <icon name="osu"/>
-        </mime-type>
-        <mime-type type="application/x-osu-skin-archive">
-          <comment>osu! skin archive</comment>
-          <glob pattern="*.osk"/>
-          <sub-class-of type="application/zip"/>
-          <icon name="osu"/>
-        </mime-type>
-        <mime-type type="application/x-osu-beatmap-archive">
-          <comment>osu! beatmap archive</comment>
-          <glob pattern="*.osz"/>
-          <glob pattern="*.osz2"/>
-          <sub-class-of type="application/zip"/>
-          <icon name="osu"/>
-        </mime-type>
-        <mime-type type="application/x-osu-replay">
-          <comment>osu! replay</comment>
-          <glob pattern="*.osr"/>
-          <sub-class-of type="application/octet-stream"/>
-          <icon name="osu"/>
-        </mime-type>
-      </mime-info>
-    '')
+    (inputs.nix-gaming.packages.${pkgs.stdenv.hostPlatform.system}.osu-stable.override {
+      preCommands = ''
+        export __NV_PRIME_RENDER_OFFLOAD=1
+        export __NV_PRIME_RENDER_OFFLOAD_PROVIDER=NVIDIA-G0
+        export __GLX_VENDOR_LIBRARY_NAME=nvidia
+        export __VK_LAYER_NV_optimus=NVIDIA_only
+      '';
+    })
   ];
 
   services.ananicy = {
