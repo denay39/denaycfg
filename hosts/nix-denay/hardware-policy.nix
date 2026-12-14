@@ -2,10 +2,15 @@
 
 {
   powerManagement.cpuFreqGovernor = "powersave";
+  services.power-profiles-daemon.enable = false;
 
   services.udev.extraRules = ''
     ACTION!="remove", SUBSYSTEM=="cpu", \
       ATTR{cpufreq/energy_performance_preference}="performance"
+    ACTION=="add", SUBSYSTEM=="usb", TEST=="power/control", \
+      ATTR{power/control}="on"
+    ACTION=="add", SUBSYSTEM=="scsi_host", KERNEL=="host*", \
+      ATTR{link_power_management_policy}="max_performance"
   '';
 
   hardware.graphics = {

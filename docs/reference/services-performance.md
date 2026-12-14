@@ -14,7 +14,7 @@ Sources: `hosts/nix-denay/{boot,hardware-policy,storage}.nix`, `hosts/nix-denay/
 
 ## 9800X3D scheduling, PRIME offload, and allocator
 
-- Under `amd_pstate=active`, `powersave` is the dynamic scaling governor (`performance` pins min frequency and disables EPP); udev sets `energy_performance_preference=performance`, and GameMode keeps `powersave`.
+- Under `amd_pstate=active`, `powersave` is the dynamic scaling governor (`performance` pins min frequency and disables EPP); `services.power-profiles-daemon.enable = false` prevents KDE from overriding EPP to `balance_performance`, udev sets `energy_performance_preference=performance`, USB `power/control=on`, and SATA `link_power_management_policy=max_performance`, and GameMode keeps `powersave`. `boot.nix` disables USB autosuspend (`usbcore.autosuspend=-1`), PCIe ASPM (`pcie_aspm.policy=performance`), NVMe APST (`nvme_core.default_ps_max_latency_us=0`), and HDA power saving (`snd_hda_intel.power_save=0`, `snd_hda_intel.power_save_controller=N`).
 - `gaming.nix` uses `ananicy-cpp` + CachyOS rules (priority ≠ CPU affinity). No `sched_ext` daemon.
 - Default `libc` allocator stays active (hardened-malloc preload breaks Chromium/CEF apps such as Spotify).
 - Monitors plug into the motherboard: `boot.initrd.kernelModules` loads `amdgpu` early, `boot.nix` sets `amdgpu.sg_display=0` and `amdgpu.dcdebugmask=0x410` (prevents AM5 RDNA2 iGPU white-strobe/DPMS wake display corruption), `hardware-policy.nix` sets `services.xserver.videoDrivers = [ "amdgpu" "nvidia" ]`, `services.switcherooControl`, and `nvidia-offload` for RTX 3070 offload with a 10 GiB shader cache (`__GL_SHADER_DISK_CACHE_SIZE` in `session.nix`). Do not set global `LIBVA_DRIVER_NAME=nvidia`.

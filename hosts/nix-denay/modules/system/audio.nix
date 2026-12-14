@@ -30,4 +30,35 @@
       "default.clock.max-quantum" = 2048;
     };
   };
+
+  systemd.services.scarlett-2i2-recover = {
+    description = "Recover Focusrite Scarlett 2i2 USB PCM streams if clock probe timed out at boot";
+    after = [ "sound.target" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      TimeoutStartSec = "20s";
+      ExecStart = toString (pkgs.writeShellScript "scarlett-2i2-recover" ''
+        set -eu
+        dev=""
+        for d in /sys/bus/usb/devices/*; do
+          if [ -r "$d/idVendor" ] && [ -r "$d/idProduct" ]; then
+            if [ "$(cat "$d/idVendor")" = "1235" ] && [ "$(cat "$d/idProduct")" = "8210" ]; then
+              dev="$d"
+              break
+            fi
+          fi
+        done
+        [ -n "$dev" ] || exit 0
+        for c in /proc/asound/card*; do
+          if [ -r "$c/usbid" ] && [ "$(cat "$c/usbid")" = "1235:8210" ] && [ -r "$c/stream0" ]; then
+            exit 0
+          fi
+        done
+        printf '0' > "$dev/authorized"
+        ${pkgs.coreutils}/bin/sleep 1
+        printf '1' > "$dev/authorized"
+      '');
+    };
+  };
 }
